@@ -20,7 +20,7 @@ export const OptimizationsAnalysis: AnalysisModule = {
     id: "optimizations",
     title: "Optimization Pass Ablation & Fixed-Point Groups",
     description:
-        "Isolates each high-level optimization pass (Conv+BN folding, DCE, Constant Folding, Algebraic Simplification, CSE, Shape Optimization) and FixedPointPassGroup.",
+        "Isolates high-level optimization passes (Conv+BN folding, DCE, Constant Folding, Algebraic Simplification, CSE, Shape Optimization) and FixedPointPassGroup across the Reference Models and Extra Example.",
 
     async run(ctx: AnalysisContext): Promise<void> {
         const showcasesDir = path.join(ctx.outDir, "showcases");
@@ -28,11 +28,149 @@ export const OptimizationsAnalysis: AnalysisModule = {
         const expCfg = makeExperimentConfig(ctx, showcasesDir);
 
         const specs: ExperimentSpec[] = [
+            // --- Canonical Reference Suite (3 shared models) ---
+            {
+                id: "opt_conv_bn",
+                workloadId: SHOWCASE_WORKLOADS.cnnConvBnRelu.id,
+                workloadName: SHOWCASE_WORKLOADS.cnnConvBnRelu.shortName,
+                workloadRole: "reference",
+                title: `[Reference] Conv+BN Folding on ${SHOWCASE_WORKLOADS.cnnConvBnRelu.title}`,
+                summary:
+                    "Shows `ConvBnFoldingPass` folding `BatchNormalization` scale/bias/mean/variance directly into `Conv`'s constant weights and bias — eliminating BN before lowering.",
+                buildGraph: SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
+                renderIrSvg: true,
+                maxSvgOps: 100,
+                ortTol: 1e-4,
+                variants: [
+                    {
+                        id: "no_fold_graph",
+                        label: "convBnFolding: false (Graph-level)",
+                        options: {
+                            canonicalize: false,
+                            loopLowering: false,
+                            optimize: { convBnFolding: false },
+                        },
+                    },
+                    {
+                        id: "folded_graph",
+                        label: "convBnFolding: true (Graph-level)",
+                        options: {
+                            canonicalize: false,
+                            loopLowering: false,
+                            optimize: { convBnFolding: true },
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "full_no_fold",
+                        label: "Full scalar-cgra (convBnFolding: false)",
+                        options: {
+                            targetProfile: "scalar-cgra",
+                            optimize: { convBnFolding: false },
+                        },
+                    },
+                    {
+                        id: "full_with_fold",
+                        label: "Full scalar-cgra (convBnFolding: true)",
+                        options: {
+                            targetProfile: "scalar-cgra",
+                            optimize: { convBnFolding: true },
+                        },
+                    },
+                ],
+            },
+            {
+                id: "opt_softmax",
+                workloadId: SHOWCASE_WORKLOADS.softmaxBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.softmaxBlock.shortName,
+                workloadRole: "reference",
+                title: `[Reference] Post-Lowering Cleanup on ${SHOWCASE_WORKLOADS.softmaxBlock.title}`,
+                summary:
+                    "Measures how DCE, Constant Folding, Algebraic Simplification, CSE, and Shape Optimization prune scaffolding ops produced during `scalar-cgra` lowering of `Softmax`.",
+                buildGraph: SHOWCASE_WORKLOADS.softmaxBlock.build,
+                renderIrSvg: false,
+                variants: [
+                    {
+                        id: "opt_false",
+                        label: "scalar-cgra · optimize: false",
+                        options: { targetProfile: "scalar-cgra", optimize: false },
+                    },
+                    {
+                        id: "dce_only",
+                        label: "scalar-cgra · DCE only",
+                        options: {
+                            targetProfile: "scalar-cgra",
+                            optimize: {
+                                convBnFolding: false,
+                                dce: true,
+                                constantFolding: false,
+                                algebraicSimplification: false,
+                                cse: false,
+                                shapeOptimization: false,
+                            },
+                        },
+                    },
+                    {
+                        id: "opt_true",
+                        label: "scalar-cgra · optimize: true (All Passes)",
+                        options: { targetProfile: "scalar-cgra", optimize: true },
+                    },
+                ],
+            },
+            {
+                id: "opt_residual_fork",
+                workloadId: SHOWCASE_WORKLOADS.residualFork.id,
+                workloadName: SHOWCASE_WORKLOADS.residualFork.shortName,
+                workloadRole: "reference",
+                title: `[Reference] CSE & Cleanup on ${SHOWCASE_WORKLOADS.residualFork.title}`,
+                summary:
+                    "Shows how CSE deduplicates shared `Neg(Relu(x))` sub-expressions emitted when lowering both `Sigmoid` and `Neg` branches of the Residual Fork.",
+                buildGraph: SHOWCASE_WORKLOADS.residualFork.build,
+                renderIrSvg: true,
+                maxSvgOps: 70,
+                variants: [
+                    {
+                        id: "canon_opt_false",
+                        label: "vector-dsp (Canon) · optimize: false",
+                        options: {
+                            targetProfile: "vector-dsp",
+                            loopLowering: false,
+                            optimize: false,
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "canon_opt_true",
+                        label: "vector-dsp (Canon) · optimize: true (CSE deduplicates Neg)",
+                        options: {
+                            targetProfile: "vector-dsp",
+                            loopLowering: false,
+                            optimize: true,
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "full_opt_false",
+                        label: "vector-dsp (Full) · optimize: false",
+                        options: { targetProfile: "vector-dsp", optimize: false },
+                    },
+                    {
+                        id: "full_opt_true",
+                        label: "vector-dsp (Full) · optimize: true",
+                        options: { targetProfile: "vector-dsp", optimize: true },
+                    },
+                ],
+            },
+
+            // --- Extra Example: Granular 6-pass ablation + FixedPointPassGroup ---
             {
                 id: "opt_ablation",
-                title: `1. Granular Optimization Ablation (${SHOWCASE_WORKLOADS.redundantGraph.title})`,
+                workloadId: SHOWCASE_WORKLOADS.redundantGraph.id,
+                workloadName: SHOWCASE_WORKLOADS.redundantGraph.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] 6-Pass Granular Ablation (${SHOWCASE_WORKLOADS.redundantGraph.title})`,
                 summary:
-                    "Starts from a 10-op graph containing constant expressions, algebraic identities (`x+0`, `x*1`), a redundant `Identity`, duplicate pure ops (CSE), and a dead branch (DCE), enabling passes one by one via `OptimizationOptions` and finally running a custom `FixedPointPassGroup`.",
+                    "Starts from a 10-op stress graph containing constant expressions, algebraic identities (`x+0`, `x*1`), a redundant `Identity`, duplicate pure ops (CSE), and a dead branch (DCE), enabling passes one by one via `OptimizationOptions` and finally running a custom `FixedPointPassGroup`.",
                 buildGraph: SHOWCASE_WORKLOADS.redundantGraph.build,
                 renderIrSvg: true,
                 maxSvgOps: 40,
@@ -128,53 +266,6 @@ export const OptimizationsAnalysis: AnalysisModule = {
                     },
                 ],
             },
-            {
-                id: "opt_conv_bn",
-                title: `2. Pre-Canonicalization Conv+BN Weight Folding (${SHOWCASE_WORKLOADS.cnnConvBnRelu.title})`,
-                summary:
-                    "Shows `ConvBnFoldingPass` folding `BatchNormalization` scale/bias/mean/variance directly into `Conv`'s constant weights and bias — eliminating the BN op completely before lowering.",
-                buildGraph: SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
-                renderIrSvg: true,
-                maxSvgOps: 100,
-                ortTol: 1e-4,
-                variants: [
-                    {
-                        id: "no_fold_graph",
-                        label: "convBnFolding: false (Graph-level)",
-                        options: {
-                            canonicalize: false,
-                            loopLowering: false,
-                            optimize: { convBnFolding: false },
-                        },
-                    },
-                    {
-                        id: "folded_graph",
-                        label: "convBnFolding: true (Graph-level)",
-                        options: {
-                            canonicalize: false,
-                            loopLowering: false,
-                            optimize: { convBnFolding: true },
-                        },
-                        renderSvg: true,
-                    },
-                    {
-                        id: "full_no_fold",
-                        label: "Full scalar-cgra (convBnFolding: false)",
-                        options: {
-                            targetProfile: "scalar-cgra",
-                            optimize: { convBnFolding: false },
-                        },
-                    },
-                    {
-                        id: "full_with_fold",
-                        label: "Full scalar-cgra (convBnFolding: true)",
-                        options: {
-                            targetProfile: "scalar-cgra",
-                            optimize: { convBnFolding: true },
-                        },
-                    },
-                ],
-            },
         ];
 
         const mdLines: string[] = [
@@ -182,7 +273,7 @@ export const OptimizationsAnalysis: AnalysisModule = {
             ``,
             `[← Back to Atlas Landing Page](../README.md)`,
             ``,
-            `Isolates each of \`onnx-flow\`'s 6 high-level optimization passes using granular \`OptimizationOptions\`, \`FixedPointPassGroup\`, and \`OnnxGraphTransformer.buildPassManager()\`, with live ONNX Runtime numerical verification and before/after IR visualizations.`,
+            `Evaluates \`onnx-flow\`'s 6 high-level optimization passes (\`OptimizationOptions\`, \`FixedPointPassGroup\`, \`buildPassManager()\`) across the **3 Reference Models** plus a granular **6-Pass Ablation Extra Example**, all verified with ONNX Runtime.`,
             ``,
         ];
 
@@ -201,7 +292,7 @@ export const OptimizationsAnalysis: AnalysisModule = {
             title: "Optimization Pass Ablation & Fixed-Point Groups",
             reportRelPath: "showcases/02_optimizations.md",
             summary:
-                "Step-by-step ablation of DCE, Constant Folding, Algebraic Simplification, CSE, Shape Optimization, `FixedPointPassGroup`, and Conv+BN folding (with before/after SVGs & ORT verification).",
+                "Optimization impact across all 3 Reference Models + 6-pass granular ablation (`10 → 2` ops, `-80%`) and `FixedPointPassGroup`.",
         });
     },
 };

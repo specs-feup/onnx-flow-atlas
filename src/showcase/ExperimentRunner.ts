@@ -3,6 +3,7 @@ import path from "path";
 import { graphviz } from "node-graphviz";
 import {
     OnnxGraphTransformer,
+    OnnxDotFormatter,
     HistoryManager,
     collectGraphMetrics,
     exportGraphToOnnx,
@@ -15,7 +16,6 @@ import {
     type PassExecutionEntry,
     type TargetProfile,
 } from "@specs-feup/onnx-flow";
-import { StyledIrDotFormatter } from "./StyledIrDotFormatter.js";
 import {
     buildDeterministicFeeds,
     verifyOnnxEquivalence,
@@ -39,6 +39,12 @@ export interface ExperimentSpec {
     readonly id: string;
     readonly title: string;
     readonly summary: string;
+    /** Optional canonical workload identifier (e.g. `"cnn_conv_bn_relu"`) for cross-feature filtering. */
+    readonly workloadId?: string;
+    /** Short human-readable workload badge name (e.g. `"CNN Block"`). */
+    readonly workloadName?: string;
+    /** Distinguishes canonical Reference Suite models from specialized Feature Spotlights. */
+    readonly workloadRole?: "reference" | "spotlight";
     readonly buildGraph: () => OnnxGraph.Class;
     readonly variants: readonly ExperimentVariant[];
     /** Render `before.svg` + SVGs for variants with `renderSvg: true` (skipped if graph exceeds `maxSvgOps`). */
@@ -87,7 +93,7 @@ function relPosix(fromDir: string, toFile: string): string {
 }
 
 async function writeGraphSvg(graph: OnnxGraph.Class, svgPath: string): Promise<void> {
-    const dot = graph.toString(new StyledIrDotFormatter());
+    const dot = graph.toString(new OnnxDotFormatter());
     const svg = await graphviz.layout(dot, "svg", "dot");
     fs.mkdirSync(path.dirname(svgPath), { recursive: true });
     fs.writeFileSync(svgPath, svg, "utf8");

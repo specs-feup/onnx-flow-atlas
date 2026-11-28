@@ -55,7 +55,7 @@ export const TargetsAnalysis: AnalysisModule = {
     id: "targets",
     title: "Target Profiles & Recipe Policies",
     description:
-        "Compares scalar-cgra, vector-dsp, custom dtype-aware INT8 NPU profiles, and exactOnly recipe filtering across shared workloads.",
+        "Compares scalar-cgra, vector-dsp, custom dtype-aware INT8 NPU target profiles, and exactOnly recipe filtering across the shared Reference Models and Extra Examples.",
 
     async run(ctx: AnalysisContext): Promise<void> {
         const showcasesDir = path.join(ctx.outDir, "showcases");
@@ -63,18 +63,53 @@ export const TargetsAnalysis: AnalysisModule = {
         const expCfg = makeExperimentConfig(ctx, showcasesDir);
 
         const specs: ExperimentSpec[] = [
+            // --- Canonical Reference Suite (3 shared models) ---
+            {
+                id: "targets_cnn",
+                workloadId: SHOWCASE_WORKLOADS.cnnConvBnRelu.id,
+                workloadName: SHOWCASE_WORKLOADS.cnnConvBnRelu.shortName,
+                workloadRole: "reference",
+                title: `[Reference] ${SHOWCASE_WORKLOADS.cnnConvBnRelu.title}`,
+                summary:
+                    "Shows how Conv+BN folding interacts with `vector-dsp` (native `Pad` preserved → 3 Loops) vs `scalar-cgra` (lowers `Pad` to scalar loops → 9 Loops).",
+                buildGraph: SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
+                renderIrSvg: true,
+                maxSvgOps: 100,
+                variants: [
+                    {
+                        id: "opt_only",
+                        label: "Optimize Only (Conv+BN Folded)",
+                        options: { canonicalize: false, loopLowering: false, optimize: true },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "vector_dsp",
+                        label: 'targetProfile: "vector-dsp"',
+                        options: { targetProfile: "vector-dsp" },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "scalar_cgra",
+                        label: 'targetProfile: "scalar-cgra"',
+                        options: { targetProfile: "scalar-cgra" },
+                    },
+                ],
+            },
             {
                 id: "targets_softmax",
-                title: `1. ${SHOWCASE_WORKLOADS.softmaxBlock.title} Across Target Profiles`,
+                workloadId: SHOWCASE_WORKLOADS.softmaxBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.softmaxBlock.shortName,
+                workloadRole: "reference",
+                title: `[Reference] ${SHOWCASE_WORKLOADS.softmaxBlock.title}`,
                 summary:
-                    "Shows how `TargetProfile` stops decomposition at each hardware target's native primitives — and how `recipeFilter: { exactOnly: true }` forbids polynomial approximations.",
+                    "Shows how `TargetProfile` stops decomposition at each target's native primitives — and how `recipeFilter: { exactOnly: true }` forbids polynomial approximations.",
                 buildGraph: SHOWCASE_WORKLOADS.softmaxBlock.build,
                 renderIrSvg: true,
                 maxSvgOps: 120,
                 variants: [
                     {
                         id: "canon_only",
-                        label: "Canonicalize Only (No Loops)",
+                        label: "Canonicalize Only (vector-dsp, No Loops)",
                         options: {
                             canonicalize: true,
                             loopLowering: false,
@@ -108,10 +143,51 @@ export const TargetsAnalysis: AnalysisModule = {
                 ],
             },
             {
-                id: "targets_mixed_precision",
-                title: `2. ${SHOWCASE_WORKLOADS.mixedPrecisionMlp.title} (Dtype-Aware Profile)`,
+                id: "targets_residual_fork",
+                workloadId: SHOWCASE_WORKLOADS.residualFork.id,
+                workloadName: SHOWCASE_WORKLOADS.residualFork.shortName,
+                workloadRole: "reference",
+                title: `[Reference] ${SHOWCASE_WORKLOADS.residualFork.title}`,
                 summary:
-                    "Demonstrates `TargetProfile.nativeOpDataTypes`: the custom `int8-npu` profile preserves `INT8 MatMul` natively while lowering `FP32 MatMul` and `Relu` to explicit scalar `Loop`s.",
+                    "Contrasts `vector-dsp` (native `Exp`/`Div`/`Neg` kept concise inside 2 loops) vs `scalar-cgra` (full scalar `Sigmoid` polynomial lowering) and `exactOnly: true`.",
+                buildGraph: SHOWCASE_WORKLOADS.residualFork.build,
+                renderIrSvg: true,
+                maxSvgOps: 80,
+                variants: [
+                    {
+                        id: "vector_dsp",
+                        label: 'targetProfile: "vector-dsp"',
+                        options: { targetProfile: "vector-dsp" },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "scalar_cgra",
+                        label: 'targetProfile: "scalar-cgra"',
+                        options: { targetProfile: "scalar-cgra" },
+                    },
+                    {
+                        id: "exact_only",
+                        label: "exactOnly: true (Canonicalize Only)",
+                        options: {
+                            canonicalize: true,
+                            loopLowering: false,
+                            optimize: true,
+                            recipeFilter: { exactOnly: true },
+                        },
+                        renderSvg: true,
+                    },
+                ],
+            },
+
+            // --- Extra Examples ---
+            {
+                id: "targets_mixed_precision",
+                workloadId: SHOWCASE_WORKLOADS.mixedPrecisionMlp.id,
+                workloadName: SHOWCASE_WORKLOADS.mixedPrecisionMlp.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] ${SHOWCASE_WORKLOADS.mixedPrecisionMlp.title}`,
+                summary:
+                    "Demonstrates dtype-aware `TargetProfile.nativeOpDataTypes`: the custom `int8-npu` profile preserves `INT8 MatMul` natively while lowering `FP32 MatMul` and `Relu` into scalar `Loop`s.",
                 buildGraph: SHOWCASE_WORKLOADS.mixedPrecisionMlp.build,
                 renderIrSvg: true,
                 maxSvgOps: 100,
@@ -121,7 +197,6 @@ export const TargetsAnalysis: AnalysisModule = {
                         label: "Custom int8-npu (native INT8 MatMul)",
                         options: { targetProfile: INT8_NPU_PROFILE },
                         renderSvg: true,
-                        // ORT CPU/WASM lacks standalone MatMul(int8, int8) kernel
                         skipOrt: true,
                     },
                     {
@@ -134,40 +209,16 @@ export const TargetsAnalysis: AnalysisModule = {
                 ],
             },
             {
-                id: "targets_cnn",
-                title: `3. ${SHOWCASE_WORKLOADS.cnnConvBnRelu.title}`,
-                summary:
-                    "End-to-end 2D CNN inference block showing Conv+BN weight folding followed by target-aware lowering.",
-                buildGraph: SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
-                renderIrSvg: true,
-                maxSvgOps: 100,
-                variants: [
-                    {
-                        id: "opt_only",
-                        label: "Optimize Only (Conv+BN Folded)",
-                        options: { canonicalize: false, loopLowering: false, optimize: true },
-                        renderSvg: true,
-                    },
-                    {
-                        id: "vector_dsp",
-                        label: 'targetProfile: "vector-dsp"',
-                        options: { targetProfile: "vector-dsp" },
-                    },
-                    {
-                        id: "scalar_cgra",
-                        label: 'targetProfile: "scalar-cgra"',
-                        options: { targetProfile: "scalar-cgra" },
-                    },
-                ],
-            },
-            {
                 id: "targets_transformer",
-                title: `4. ${SHOWCASE_WORKLOADS.transformerBlock.title}`,
+                workloadId: SHOWCASE_WORKLOADS.transformerBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.transformerBlock.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] ${SHOWCASE_WORKLOADS.transformerBlock.title}`,
                 summary:
                     "Modern Opset 21–24 LLM block (`RMSNormalization → Attention → Swish`) comparing `scalar-cgra`, `vector-dsp`, and `vector-dsp + Schedule.preset('sfu-loops')`.",
                 buildGraph: SHOWCASE_WORKLOADS.transformerBlock.build,
                 renderIrSvg: true,
-                maxSvgOps: 15, // Baseline SVG only; lowered LLM block is large so inspect via Netron .onnx
+                maxSvgOps: 15,
                 variants: [
                     {
                         id: "scalar_cgra",
@@ -196,7 +247,7 @@ export const TargetsAnalysis: AnalysisModule = {
             ``,
             `[← Back to Atlas Landing Page](../README.md)`,
             ``,
-            `Demonstrates how \`TargetProfile\` (\`nativePrimitives\`, \`nativeTensorOps\`, \`nativeOpDataTypes\`, \`defaultOptions\`) and \`RecipeFilterOptions\` (\`exactOnly\`, \`disabledRecipes\`) adapt compilation output to different hardware backends without modifying any recipes.`,
+            `Compares \`TargetProfile\` (\`nativePrimitives\`, \`nativeTensorOps\`, \`nativeOpDataTypes\`, \`defaultOptions\`) and \`RecipeFilterOptions\` (\`exactOnly\`) across the **3 Reference Models** (CNN Block, Softmax Block, Residual Fork) plus specialized **Extra Examples**.`,
             ``,
         ];
 
@@ -215,7 +266,7 @@ export const TargetsAnalysis: AnalysisModule = {
             title: "Target Profiles & Recipe Policies",
             reportRelPath: "showcases/01_target_profiles.md",
             summary:
-                "`scalar-cgra` vs `vector-dsp` vs dtype-aware `int8-npu` vs `exactOnly` across Softmax, Mixed-Precision MLP, CNN, and LLM blocks (with SVGs, Netron `.onnx`, and ORT checks).",
+                "`scalar-cgra` vs `vector-dsp` vs dtype-aware `int8-npu` vs `exactOnly` across all 3 Reference Models + Mixed-Precision & LLM Extra Examples.",
         });
     },
 };

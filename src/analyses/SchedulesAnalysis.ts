@@ -13,7 +13,7 @@ export const SchedulesAnalysis: AnalysisModule = {
     id: "schedules",
     title: "Schedules, Loop Fusion & Codegen Modes",
     description:
-        "Showcases Schedule presets (flat-loops, sfu-loops, cgra-tiled), stopAt, cacheRead, Pointer vs Radix indexing, scan_outputs, and multi-output loop fusion.",
+        "Showcases Schedule presets (flat-loops, sfu-loops, cgra-tiled), stopAt, cacheRead, Pointer vs Radix indexing, scan_outputs, tiling, and multi-output loop fusion across all 3 Reference Models.",
 
     async run(ctx: AnalysisContext): Promise<void> {
         const showcasesDir = path.join(ctx.outDir, "showcases");
@@ -21,11 +21,51 @@ export const SchedulesAnalysis: AnalysisModule = {
         const expCfg = makeExperimentConfig(ctx, showcasesDir);
 
         const specs: ExperimentSpec[] = [
+            // --- All 3 Canonical Reference Models ---
+            {
+                id: "sched_cnn",
+                workloadId: SHOWCASE_WORKLOADS.cnnConvBnRelu.id,
+                workloadName: SHOWCASE_WORKLOADS.cnnConvBnRelu.shortName,
+                workloadRole: "reference",
+                title: `[Reference] Tiling, Indexing & \`stopAt\` on ${SHOWCASE_WORKLOADS.cnnConvBnRelu.title}`,
+                summary:
+                    "Compares Pointer (AGU) vs Radix indexing, `tileSize: 4` loop strip-mining, `Schedule.split('Conv', 4)`, and `Schedule.stopAt('Relu', 'none')` on the CNN Block.",
+                buildGraph: SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
+                renderIrSvg: false,
+                variants: [
+                    {
+                        id: "dsp_pointer",
+                        label: "vector-dsp · Pointer (Default)",
+                        options: { targetProfile: "vector-dsp", indexingMode: IndexingMode.Pointer },
+                    },
+                    {
+                        id: "dsp_radix",
+                        label: "vector-dsp · Radix (div/mod)",
+                        options: { targetProfile: "vector-dsp", indexingMode: IndexingMode.Radix },
+                    },
+                    {
+                        id: "dsp_tiled_4",
+                        label: "vector-dsp · tileSize: 4 (Strip-Mined)",
+                        options: { targetProfile: "vector-dsp", tileSize: 4 },
+                    },
+                    {
+                        id: "dsp_stop_relu",
+                        label: 'vector-dsp · Schedule.stopAt("Relu", "none")',
+                        options: {
+                            targetProfile: "vector-dsp",
+                            schedule: new Schedule().stopAt("Relu", "none"),
+                        },
+                    },
+                ],
+            },
             {
                 id: "sched_softmax",
-                title: `1. Codegen & Schedule Presets on ${SHOWCASE_WORKLOADS.softmaxBlock.title}`,
+                workloadId: SHOWCASE_WORKLOADS.softmaxBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.softmaxBlock.shortName,
+                workloadRole: "reference",
+                title: `[Reference] Codegen & Presets on ${SHOWCASE_WORKLOADS.softmaxBlock.title}`,
                 summary:
-                    "Compares `flat-loops` vs `sfu-loops`, `IndexingMode.Pointer` (AGU) vs `IndexingMode.Radix` (div/mod), `useScanOutputs: true` vs carry-tensor `ScatterElements`, and `tileSize: 4` loop strip-mining.",
+                    "Compares `flat-loops` vs `sfu-loops`, `IndexingMode.Pointer` (AGU) vs `IndexingMode.Radix` (div/mod), `useScanOutputs: true` vs carry-tensor `ScatterElements`, and `tileSize: 4`.",
                 buildGraph: SHOWCASE_WORKLOADS.softmaxBlock.build,
                 renderIrSvg: true,
                 maxSvgOps: 60,
@@ -77,9 +117,12 @@ export const SchedulesAnalysis: AnalysisModule = {
             },
             {
                 id: "sched_residual_fork",
-                title: `2. Fusion, \`stopAt\`, and \`cacheRead\` on ${SHOWCASE_WORKLOADS.residualFork.title}`,
+                workloadId: SHOWCASE_WORKLOADS.residualFork.id,
+                workloadName: SHOWCASE_WORKLOADS.residualFork.shortName,
+                workloadRole: "reference",
+                title: `[Reference] Fusion, \`fuseMultiOutput\`, \`stopAt\` & \`cacheRead\` on ${SHOWCASE_WORKLOADS.residualFork.title}`,
                 summary:
-                    "Contrasts unfused lowering (`fuse: false`), fused lowering (`fuse: true`), multi-output fork fusion (`fuseMultiOutput: true`), per-node `Schedule.stopAt('Sigmoid', 'none')`, and scratchpad staging via `Schedule.cacheRead`.",
+                    "Because this Reference Model has **2 distinct outputs** (`Sigmoid` and `Neg` sharing `Relu`), `fuseMultiOutput: true` visibly collapses both branches into a single multi-output `Loop` (`2L → 1L`), alongside `stopAt` and `cacheRead`.",
                 buildGraph: SHOWCASE_WORKLOADS.residualFork.build,
                 renderIrSvg: true,
                 maxSvgOps: 70,
@@ -91,13 +134,13 @@ export const SchedulesAnalysis: AnalysisModule = {
                     },
                     {
                         id: "fused",
-                        label: "vector-dsp · fuse: true (Default)",
+                        label: "vector-dsp · fuse: true (Single-Output Fusion)",
                         options: { targetProfile: "vector-dsp", fuse: true },
                         renderSvg: true,
                     },
                     {
                         id: "fuse_multi",
-                        label: "vector-dsp · fuseMultiOutput: true",
+                        label: "vector-dsp · fuseMultiOutput: true (Multi-Output Fusion)",
                         options: {
                             targetProfile: "vector-dsp",
                             fuse: true,
@@ -135,7 +178,7 @@ export const SchedulesAnalysis: AnalysisModule = {
             ``,
             `[← Back to Atlas Landing Page](../README.md)`,
             ``,
-            `Explores \`onnx-flow\`'s \`Schedule\` API (\`preset\`, \`useRecipe\`, \`stopAt\`, \`split\`/\`tile\`, \`cacheRead\`), loop fusion modes (\`fuse\`, \`fuseMultiOutput\`), and code generation controls (\`IndexingMode.Pointer\` vs \`Radix\`, \`useScanOutputs\`, \`tileSize\`).`,
+            `Explores \`onnx-flow\`'s \`Schedule\` API (\`preset\`, \`stopAt\`, \`split\`/\`tile\`, \`cacheRead\`), loop fusion modes (\`fuse\`, \`fuseMultiOutput\`), and code generation controls (\`IndexingMode.Pointer\` vs \`Radix\`, \`useScanOutputs\`, \`tileSize\`) across all **3 Canonical Reference Models**.`,
             ``,
         ];
 
@@ -154,7 +197,7 @@ export const SchedulesAnalysis: AnalysisModule = {
             title: "Schedules, Loop Fusion & Codegen Modes",
             reportRelPath: "showcases/03_schedules_and_codegen.md",
             summary:
-                "Compares `flat-loops` vs `sfu-loops`, Pointer vs Radix indexing, `useScanOutputs`, `tileSize`, `fuseMultiOutput`, `Schedule.stopAt`, and `Schedule.cacheRead`.",
+                "Compares `flat-loops` vs `sfu-loops`, Pointer vs Radix, `useScanOutputs`, `tileSize`, `fuseMultiOutput`, `Schedule.stopAt`, and `Schedule.cacheRead` across all 3 Reference Models.",
         });
     },
 };

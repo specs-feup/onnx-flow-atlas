@@ -166,6 +166,20 @@ export class DotFormatter {
             '  node [fontname="Helvetica", fontsize=10];',
             '  edge [fontname="Helvetica", fontsize=8];',
             "",
+            "  // Legend",
+            "  subgraph cluster_legend {",
+            `    label="Legend — Abstraction Hierarchy (Target: ${report.profile.name})";`,
+            "    fontsize=11;",
+            '    style="rounded,dashed";',
+            '    color="#a0aec0";',
+            '    hleg_native [label="Level 0: Native Primitive", shape=box, style="rounded,filled", fillcolor="#c6f6d5", color="#22543d"];',
+            '    hleg_hub [label="Convergence Hub\\n[Hub: N↑]", shape=box, style="rounded,filled", fillcolor="#fefcbf", color="#975a16", penwidth=2.2];',
+            '    hleg_loop [label="Loop-Boundary Op\\n(Crosses into Loop Lowering)", shape=box, style="rounded,filled", fillcolor="#feebc8", color="#c05621"];',
+            '    hleg_alg [label="Canonicalization Op", shape=box, style="rounded,filled", fillcolor="#ebf8ff", color="#2b6cb0"];',
+            '    hleg_alg -> hleg_hub [label="Canonicalization (solid=exact, dashed=approx)", color="#2b6cb0"];',
+            '    hleg_loop -> hleg_native [label="Loop Lowering", color="#dd6b20"];',
+            "  }",
+            "",
         ];
 
         const hubSet = new Set(h.convergenceHubs.slice(0, 8).map((x) => x.opType));

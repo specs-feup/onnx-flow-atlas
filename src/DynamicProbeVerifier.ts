@@ -786,6 +786,11 @@ export class DynamicProbeVerifier {
         };
     }
 
+    /** Builds a standardized single-operator synthetic `OnnxGraph` for isolated probing/export. */
+    public buildSyntheticGraphForOp(opType: string): OnnxGraph.Class {
+        return this.buildSyntheticSingleOpGraph(opType, undefined, 1).graph;
+    }
+
     private buildSyntheticSingleOpGraph(
         opType: string,
         recipeName?: string,

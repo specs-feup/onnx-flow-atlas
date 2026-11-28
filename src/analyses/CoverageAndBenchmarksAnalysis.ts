@@ -1,5 +1,13 @@
 import fs from "fs";
 import path from "path";
+import { graphviz } from "node-graphviz";
+import {
+    OnnxGraphTransformer,
+    OnnxDotFormatter,
+    collectGraphMetrics,
+    exportGraphToOnnx,
+    type OnnxGraph,
+} from "@specs-feup/onnx-flow";
 import { BUILTIN_PROFILES } from "../types.js";
 import { RecipeGraphAnalyzer } from "../RecipeGraphAnalyzer.js";
 import { DynamicProbeVerifier } from "../DynamicProbeVerifier.js";
@@ -173,8 +181,22 @@ export const TreesAnalysis: AnalysisModule = {
         }
 
         console.log(
-            `[Trees] Rendering ${decomposableOps.length} per-operator lowering trees & breakdowns...`,
+            `[Trees] Rendering ${decomposableOps.length} per-operator lowering trees, breakdowns${ctx.emitOpModels ? ", and isolated .onnx models" : ""}...`,
         );
+        const verifier = new DynamicProbeVerifier();
+        const opModelsRoot = path.join(ctx.outDir, "models", "operators");
+        const MAX_OP_IR_SVG_OPS = 140;
+
+        const maybeRenderOpSvg = async (g: OnnxGraph.Class, svgPath: string): Promise<boolean> => {
+            if (!ctx.renderSvgs) return false;
+            if (collectGraphMetrics(g).totalOps > MAX_OP_IR_SVG_OPS) return false;
+            const dot = g.toString(new OnnxDotFormatter());
+            const svg = await graphviz.layout(dot, "svg", "dot");
+            fs.mkdirSync(path.dirname(svgPath), { recursive: true });
+            fs.writeFileSync(svgPath, svg, "utf8");
+            return true;
+        };
+
         for (const op of decomposableOps) {
             if (ctx.renderSvgs) {
                 const opDot = DotFormatter.toDot(cgraReport, {
@@ -184,14 +206,87 @@ export const TreesAnalysis: AnalysisModule = {
                 await renderDotAndSvg(path.join(treesDir, op), opDot);
             }
 
+            const modelLinks: string[] = [];
+            let beforeSvgRel: string | undefined;
+            let dspSvgRel: string | undefined;
+            let cgraSvgRel: string | undefined;
+
+            if (ctx.emitOpModels) {
+                const opModelDir = path.join(opModelsRoot, op);
+                try {
+                    const beforeGraph = verifier.buildSyntheticGraphForOp(op);
+                    await exportGraphToOnnx(beforeGraph, path.join(opModelDir, "before.onnx"));
+                    modelLinks.push(`[before.onnx](../models/operators/${op}/before.onnx)`);
+                    if (await maybeRenderOpSvg(beforeGraph, path.join(opModelDir, "before.svg"))) {
+                        beforeSvgRel = `../models/operators/${op}/before.svg`;
+                    }
+
+                    const cgraGraph = verifier.buildSyntheticGraphForOp(op);
+                    new OnnxGraphTransformer({
+                        targetProfile: BUILTIN_PROFILES["scalar-cgra"],
+                    }).apply(cgraGraph, false);
+                    await exportGraphToOnnx(
+                        cgraGraph,
+                        path.join(opModelDir, "after_scalar_cgra.onnx"),
+                    );
+                    modelLinks.push(
+                        `[after_scalar_cgra.onnx](../models/operators/${op}/after_scalar_cgra.onnx)`,
+                    );
+                    if (
+                        await maybeRenderOpSvg(
+                            cgraGraph,
+                            path.join(opModelDir, "after_scalar_cgra.svg"),
+                        )
+                    ) {
+                        cgraSvgRel = `../models/operators/${op}/after_scalar_cgra.svg`;
+                    }
+
+                    const dspGraph = verifier.buildSyntheticGraphForOp(op);
+                    new OnnxGraphTransformer({
+                        targetProfile: BUILTIN_PROFILES["vector-dsp"],
+                    }).apply(dspGraph, false);
+                    await exportGraphToOnnx(
+                        dspGraph,
+                        path.join(opModelDir, "after_vector_dsp.onnx"),
+                    );
+                    modelLinks.push(
+                        `[after_vector_dsp.onnx](../models/operators/${op}/after_vector_dsp.onnx)`,
+                    );
+                    if (
+                        await maybeRenderOpSvg(
+                            dspGraph,
+                            path.join(opModelDir, "after_vector_dsp.svg"),
+                        )
+                    ) {
+                        dspSvgRel = `../models/operators/${op}/after_vector_dsp.svg`;
+                    }
+                } catch {
+                    // Non-fatal: some synthetic edge-case ops may not export cleanly
+                }
+            }
+
             const opInfo = cgraReport.operators.get(op)!;
             if (opInfo.atlasDetail) {
+                const irSection: string[] = [];
+                if (beforeSvgRel && (dspSvgRel || cgraSvgRel)) {
+                    irSection.push(
+                        ``,
+                        `## Isolated ONNX IR (Before vs. After)`,
+                        `| Before | After (${dspSvgRel ? "vector-dsp" : "scalar-cgra"}) |`,
+                        `| :---: | :---: |`,
+                        `| ![Before ${op}](${beforeSvgRel}) | ![After ${op}](${dspSvgRel ?? cgraSvgRel}) |`,
+                    );
+                }
                 const mdLines = [
                     `# \`${op}\` — Decomposition & Scalar Lowering Atlas`,
                     ``,
                     `[← Back to Atlas Index](../README.md)`,
+                    ...(modelLinks.length > 0
+                        ? [``, `**Isolated ONNX Models (Netron):** ${modelLinks.join(" · ")}`]
+                        : []),
                     ``,
                     `![${op} Lowering Tree](./${op}.svg)`,
+                    ...irSection,
                     ``,
                     ...MarkdownReporter.renderOperatorDetail(opInfo.atlasDetail),
                 ];

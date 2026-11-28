@@ -9,7 +9,14 @@
 <body>
     <header class="topbar">
         <div class="brand">
-            <span class="brand-badge">OF</span>
+            <span class="brand-badge" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="22" height="22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M8.5 8.5L19.5 14L8.5 19.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+                    <circle cx="7" cy="8" r="3.1" fill="currentColor"/>
+                    <circle cx="7" cy="20" r="3.1" fill="currentColor"/>
+                    <circle cx="21" cy="14" r="3.4" fill="currentColor"/>
+                </svg>
+            </span>
             <div>
                 <h1>ONNX-Flow Atlas</h1>
                 <p class="subtitle">Zero-Server Compiler Showcase, Diagnostics &amp; Coverage Observatory</p>
@@ -18,19 +25,21 @@
 
         <div class="topbar-controls">
             <label class="control-pill">
-                <span>Profile</span>
-                <select id="profileSelect" aria-label="Target hardware profile"></select>
+                <span>Target Profile</span>
+                <select id="profileSelect" aria-label="Target profile"></select>
             </label>
+            <button id="shareLinkBtn" class="icon-btn" title="Copy shareable link to current view">🔗 Share</button>
             <button id="themeToggle" class="icon-btn" title="Toggle Light/Dark theme">🌙 Dark</button>
         </div>
     </header>
 
     <nav class="tabbar" id="tabbar" role="tablist">
         <button class="tab active" data-tab="overview">Overview</button>
+        <button class="tab" data-tab="guide">How It Works</button>
         <button class="tab" data-tab="targets">Target Profiles</button>
         <button class="tab" data-tab="optimizations">Optimizations</button>
         <button class="tab" data-tab="schedules">Schedules &amp; Codegen</button>
-        <button class="tab" data-tab="lineage">Lineage &amp; Partitioning</button>
+        <button class="tab" data-tab="history">History &amp; Partitioning</button>
         <button class="tab" data-tab="operators">Operator Atlas</button>
         <button class="tab" data-tab="benchmarks">Benchmarks</button>
         <button class="tab" data-tab="maps">Architecture Maps</button>

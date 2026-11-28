@@ -606,6 +606,228 @@ details.telemetry summary {
     border-radius: 10px;
 }
 
+.pill-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.pill-btn {
+    background: var(--surface);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.34rem 0.8rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pill-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+}
+
+.pill-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.pipeline-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.65rem;
+    margin: 0.85rem 0 1rem;
+}
+
+.pipeline-stage {
+    background: var(--surface-2);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 0.7rem 0.8rem;
+    text-align: left;
+    cursor: pointer;
+    color: var(--text);
+    transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.pipeline-stage:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+
+.pipeline-stage.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.pipeline-stage-tag {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+}
+
+.pipeline-stage-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    margin-top: 0.15rem;
+}
+
+.code-block {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    overflow-x: auto;
+    line-height: 1.5;
+    margin: 0.5rem 0;
+    white-space: pre;
+}
+
+.diff-box {
+    margin-top: 0.85rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+
+.diff-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.sfu-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+}
+
+.sfu-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.38rem 0.72rem;
+    font-size: 0.83rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.sfu-toggle.checked {
+    background: var(--success-bg);
+    border-color: var(--success);
+    color: var(--success);
+    font-weight: 600;
+}
+
+.config-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+}
+
+.config-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+}
+
+.config-field label {
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.concept-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+}
+
+.concept-card h4 {
+    margin: 0 0 0.35rem;
+    font-size: 0.92rem;
+}
+
+.concept-card p {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--text-muted);
+}
+
+.legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.8rem;
+    padding: 0.5rem 0.78rem;
+    margin: 0.7rem 0 0.45rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.legend-title {
+    font-weight: 700;
+    color: var(--text);
+    margin-right: 0.15rem;
+    white-space: nowrap;
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    white-space: nowrap;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 13px;
+    height: 11px;
+    border-radius: 3px;
+    border: 1.5px solid transparent;
+    flex-shrink: 0;
+}
+
+.legend-swatch.oval {
+    border-radius: 999px;
+    width: 15px;
+}
+
+.legend-swatch.dashed {
+    border-style: dashed;
+}
+
+.legend-line {
+    display: inline-block;
+    width: 18px;
+    height: 0;
+    border-top: 2px solid currentColor;
+    flex-shrink: 0;
+}
+
+.legend-line.dashed {
+    border-top-style: dashed;
+}
+
 .footer {
     border-top: 1px solid var(--border);
     padding: 1rem 1.5rem;

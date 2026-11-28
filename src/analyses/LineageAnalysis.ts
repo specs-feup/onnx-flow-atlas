@@ -7,16 +7,23 @@ import {
     TensorNode,
     DataType,
     OnnxGraphTransformer,
+    OnnxDotFormatter,
     GraphPartitioner,
     AncestorSplitStrategy,
+    Schedule,
     collectGraphMetrics,
     exportGraphToOnnx,
     getNodeMetadataHistory,
     initializeSchemaRegistry,
+    type DecompositionOptions,
 } from "@specs-feup/onnx-flow";
-import { StyledIrDotFormatter } from "../showcase/StyledIrDotFormatter.js";
 import { SHOWCASE_WORKLOADS } from "../showcase/Workloads.js";
-import type { AnalysisContext, AnalysisModule } from "./types.js";
+import type {
+    AnalysisContext,
+    AnalysisModule,
+    WalkthroughStageWebEntry,
+    WalkthroughWebEntry,
+} from "./types.js";
 
 function relPosix(fromDir: string, toFile: string): string {
     return path.relative(fromDir, toFile).split(path.sep).join("/");
@@ -26,11 +33,73 @@ function mermaidSafeId(id: string): string {
     return "n_" + id.replace(/[^a-zA-Z0-9_]/g, "_");
 }
 
+async function buildProgressiveWalkthrough(
+    ctx: AnalysisContext,
+    id: string,
+    title: string,
+    description: string,
+    buildGraph: () => OnnxGraph.Class,
+    stagesDef: readonly {
+        label: string;
+        phaseTag: string;
+        explanation: string;
+        optionsSummary: string;
+        options?: Partial<DecompositionOptions>;
+    }[],
+): Promise<WalkthroughWebEntry> {
+    const svgDir = path.join(ctx.outDir, "showcases", "svgs", `walkthrough_${id}`);
+    const modelDir = path.join(ctx.outDir, "models", `walkthrough_${id}`);
+    fs.mkdirSync(svgDir, { recursive: true });
+    if (ctx.emitOnnx) fs.mkdirSync(modelDir, { recursive: true });
+
+    const stages: WalkthroughStageWebEntry[] = [];
+    for (let i = 0; i < stagesDef.length; i++) {
+        const def = stagesDef[i];
+        const g = buildGraph();
+        if (def.options !== undefined) {
+            new OnnxGraphTransformer(def.options).apply(g, false);
+        }
+        const m = collectGraphMetrics(g);
+
+        let svgPath: string | undefined;
+        if (ctx.renderSvgs && m.totalOps <= 120) {
+            const absSvg = path.join(svgDir, `stage_${i}.svg`);
+            const dot = g.toString(new OnnxDotFormatter());
+            const svg = await graphviz.layout(dot, "svg", "dot");
+            fs.writeFileSync(absSvg, svg, "utf8");
+            svgPath = relPosix(ctx.outDir, absSvg);
+        }
+
+        let onnxPath: string | undefined;
+        if (ctx.emitOnnx) {
+            const absOnnx = path.join(modelDir, `stage_${i}.onnx`);
+            await exportGraphToOnnx(g, absOnnx);
+            onnxPath = relPosix(ctx.outDir, absOnnx);
+        }
+
+        stages.push({
+            stageIndex: i,
+            label: def.label,
+            phaseTag: def.phaseTag,
+            explanation: def.explanation,
+            optionsSummary: def.optionsSummary,
+            totalOps: m.totalOps,
+            loopCount: m.loopCount,
+            maxLoopDepth: m.maxLoopDepth,
+            opCountsByType: m.opCountsByType,
+            ...(svgPath !== undefined ? { svgPath } : {}),
+            ...(onnxPath !== undefined ? { onnxPath } : {}),
+        });
+    }
+
+    return { id, title, description, stages };
+}
+
 export const LineageAnalysis: AnalysisModule = {
     id: "lineage",
-    title: "Per-Node Lineage, Selective Undo & Graph Partitioning",
+    title: "Per-Node History, Selective Undo, Partitioning & Walkthroughs",
     description:
-        "Demonstrates HistoryManager per-node transitive lineage, dependency-checked selective undo (canUndoNode/undoNode), reversible Conv+BN folding, and GraphPartitioner head/tail splitting.",
+        "Demonstrates HistoryManager per-node history, dependency-checked selective undo, GraphPartitioner head/tail splitting, and 4-stage lowering walkthroughs.",
 
     async run(ctx: AnalysisContext): Promise<void> {
         initializeSchemaRegistry();
@@ -41,16 +110,16 @@ export const LineageAnalysis: AnalysisModule = {
         if (ctx.emitOnnx) fs.mkdirSync(modelDir, { recursive: true });
 
         const lines: string[] = [
-            `# Per-Node Lineage, Selective Undo & Graph Partitioning`,
+            `# Per-Node History, Selective Undo & Graph Partitioning`,
             ``,
             `[← Back to Atlas Landing Page](../README.md)`,
             ``,
-            `Showcases \`HistoryManager\`'s per-node derivation tracking and dependency-checked selective undo alongside \`GraphPartitioner\`'s \`AncestorSplitStrategy\`.`,
+            `Showcases \`HistoryManager\`'s per-node history tracking and dependency-checked selective undo alongside \`GraphPartitioner\`'s \`AncestorSplitStrategy\` on the Reference Models.`,
             ``,
         ];
 
         // -------------------------------------------------------------------
-        // 1. Multi-Pass Transitive Lineage on CNN Block
+        // 1. Multi-Pass Per-Node History on CNN Block (Reference Model)
         // -------------------------------------------------------------------
         const cnnGraph = SHOWCASE_WORKLOADS.cnnConvBnRelu.build();
         const origOps = cnnGraph
@@ -68,16 +137,15 @@ export const LineageAnalysis: AnalysisModule = {
             .filter((o) => o.type === "Loop");
 
         lines.push(
-            `## 1. Per-Node Transitive Derivation Lineage (CNN Block)`,
+            `## 1. Per-Node History (Reference Model: CNN Block)`,
             ``,
             `Compiled \`Conv → BatchNormalization → Relu\` under \`targetProfile: "scalar-cgra"\`.`,
             `- **Original ops:** ${origOps.map((o) => `\`${o.type}\` (\`${o.id}\`)`).join(" → ")}`,
-            `- **Recorded global patches:** **${cnnReport.history.getHistory().length}**`,
+            `- **Global History patches:** **${cnnReport.history.getHistory().length}**`,
             `- **Final top-level \`Loop\` nodes:** **${finalLoops.length}**`,
             ``,
         );
 
-        // Build Mermaid provenance diagram tracing original ops -> patches -> final Loop nodes
         lines.push("```mermaid", "flowchart LR");
         const seenEdges = new Set<string>();
         for (const orig of origOps) {
@@ -88,7 +156,7 @@ export const LineageAnalysis: AnalysisModule = {
             const sources = cnnReport.history.getSourceNodes(loopOp.id);
             const metaCount = getNodeMetadataHistory(loopOp).length;
             lines.push(
-                `    ${mermaidSafeId(loopOp.id)}["Loop (${loopOp.id}) · ${metaCount} lineage steps"]`,
+                `    ${mermaidSafeId(loopOp.id)}["Loop (${loopOp.id}) · ${metaCount} history steps"]`,
             );
             const stepSummary = lineage
                 .map((e) => e.recipeName ?? e.passName ?? e.opportunityId)
@@ -107,7 +175,7 @@ export const LineageAnalysis: AnalysisModule = {
         lines.push("```", ``);
 
         lines.push(
-            `| Final Node | Root Source Ops | Derivation Steps (\`getNodeLineage\`) |`,
+            `| Final Node | Root Source Ops | Per-Node History (\`getNodeLineage\`) |`,
             `| :--- | :--- | :--- |`,
         );
         for (const loopOp of finalLoops) {
@@ -128,9 +196,6 @@ export const LineageAnalysis: AnalysisModule = {
         // -------------------------------------------------------------------
         // 2. Dependency-Checked Selective Undo & Reversible Conv+BN Folding
         // -------------------------------------------------------------------
-        // Build a 2-output graph with one dependent chain (X1 -> Relu -> Abs -> Y1)
-        // and one independent branch (X2 -> Relu -> Y2) so selective undo is cleanly
-        // ALLOWED on the independent branch and safely BLOCKED on the upstream producer.
         const undoGraph = OnnxGraph.create();
         const ub = new GraphBuilder(undoGraph, "su");
         const x1 = ub.createTensor("X1", DataType.FLOAT, [4], "input");
@@ -169,7 +234,6 @@ export const LineageAnalysis: AnalysisModule = {
                 .some((o) => o.id === reluIndepOrig.id && o.type === "Relu");
         }
 
-        // Also demonstrate 100% reversible Conv+BN folding undo
         const foldGraph = SHOWCASE_WORKLOADS.cnnConvBnRelu.build();
         const foldReport = new OnnxGraphTransformer({
             canonicalize: false,
@@ -207,7 +271,7 @@ export const LineageAnalysis: AnalysisModule = {
         );
 
         // -------------------------------------------------------------------
-        // 3. Graph Partitioning (Head / Tail Split)
+        // 3. Graph Partitioning (Head / Tail Split on Reference CNN Block)
         // -------------------------------------------------------------------
         const partGraph = SHOWCASE_WORKLOADS.cnnConvBnRelu.build();
         const bnNode = partGraph
@@ -229,7 +293,7 @@ export const LineageAnalysis: AnalysisModule = {
         if (ctx.renderSvgs) {
             const renderOne = async (g: typeof partGraph, name: string): Promise<string> => {
                 const svgPath = path.join(svgDir, `${name}.svg`);
-                const dot = g.toString(new StyledIrDotFormatter());
+                const dot = g.toString(new OnnxDotFormatter());
                 const svg = await graphviz.layout(dot, "svg", "dot");
                 fs.writeFileSync(svgPath, svg, "utf8");
                 return relPosix(showcasesDir, svgPath);
@@ -278,6 +342,110 @@ export const LineageAnalysis: AnalysisModule = {
 
         const outPath = path.join(showcasesDir, "04_lineage_and_partitioning.md");
         fs.writeFileSync(outPath, lines.join("\n"), "utf8");
+
+        // -------------------------------------------------------------------
+        // 4. Progressive 4-Stage Lowering Walkthroughs (for Interactive Guide)
+        // -------------------------------------------------------------------
+        const cnnWalkthrough = await buildProgressiveWalkthrough(
+            ctx,
+            "cnn",
+            "CNN Block (Conv → BatchNormalization → Relu)",
+            "Watch a 3-op CNN inference block progressively fold weights, canonicalize Relu, and lower into explicit nested Loops.",
+            SHOWCASE_WORKLOADS.cnnConvBnRelu.build,
+            [
+                {
+                    label: "Stage 0: Original ONNX IR",
+                    phaseTag: "Input",
+                    explanation:
+                        "The raw high-level ONNX model with 3 macro-operations: 2D `Conv`, `BatchNormalization` (with constant scale/bias/mean/var), and `Relu`.",
+                    optionsSummary: "No passes applied",
+                },
+                {
+                    label: "Stage 1: Pre-Canonicalization Optimization (Conv+BN Fold)",
+                    phaseTag: "Pre-Opt",
+                    explanation:
+                        "`ConvBnFoldingPass` mathematically absorbs `BatchNormalization`'s 4 constant parameter tensors into `Conv`'s weights and bias, deleting `BatchNormalization` completely.",
+                    optionsSummary: "{ canonicalize: false, loopLowering: false, optimize: true }",
+                    options: { canonicalize: false, loopLowering: false, optimize: true },
+                },
+                {
+                    label: "Stage 2: Algebraic Canonicalization",
+                    phaseTag: "Phase 1",
+                    explanation:
+                        "`CanonicalizationPass` decomposes `Relu(x)` into primitive `Greater(x, 0)` + `Where(cond, x, 0)` while deferring `Conv` to Phase 2 loop lowering.",
+                    optionsSummary:
+                        '{ canonicalize: true, loopLowering: false, optimize: true, targetProfile: "vector-dsp" }',
+                    options: {
+                        canonicalize: true,
+                        loopLowering: false,
+                        optimize: true,
+                        targetProfile: "vector-dsp",
+                    },
+                },
+                {
+                    label: "Stage 3: Target-Aware Loop Lowering & Cleanup",
+                    phaseTag: "Phase 2 & 3",
+                    explanation:
+                        "`LoopLoweringPass` lowers `Conv` and the fused `Greater + Where` chain into explicit nested ONNX `Loop` nodes with AGU pointer indexing, followed by final DCE/ConstantFolding/ShapeOpt.",
+                    optionsSummary: '{ targetProfile: "vector-dsp" }',
+                    options: { targetProfile: "vector-dsp" },
+                },
+            ],
+        );
+
+        const softmaxWalkthrough = await buildProgressiveWalkthrough(
+            ctx,
+            "softmax",
+            "Softmax Block (Softmax([2, 8], axis=-1))",
+            "Watch a single Softmax operator expand into primitive reductions and elementwise ops, then lower into either flat fused Loops or compact SFU Loops.",
+            SHOWCASE_WORKLOADS.softmaxBlock.build,
+            [
+                {
+                    label: "Stage 0: Original ONNX IR",
+                    phaseTag: "Input",
+                    explanation:
+                        "A single high-level `Softmax([2, 8], axis=-1)` operator before any decomposition.",
+                    optionsSummary: "No passes applied",
+                },
+                {
+                    label: "Stage 1: Target-Aware Canonicalization (vector-dsp)",
+                    phaseTag: "Phase 1",
+                    explanation:
+                        "`LowerSoftmax` expands `Softmax` into `ReduceMax → Sub → Exp → ReduceSum → Div`. Because `vector-dsp` supports all 5 natively, canonicalization stops cleanly without polynomial approximations.",
+                    optionsSummary:
+                        '{ canonicalize: true, loopLowering: false, optimize: true, targetProfile: "vector-dsp" }',
+                    options: {
+                        canonicalize: true,
+                        loopLowering: false,
+                        optimize: true,
+                        targetProfile: "vector-dsp",
+                    },
+                },
+                {
+                    label: "Stage 2: Fused Flat Loop Lowering (vector-dsp)",
+                    phaseTag: "Phase 2 (Flat)",
+                    explanation:
+                        "`LoopLoweringPass` preserves native vector `ReduceMax`/`ReduceSum` (`nativeTensorOps`) and fuses elementwise `Sub → Exp` and `Div` into 2 flat AGU-indexed `Loop`s.",
+                    optionsSummary: '{ targetProfile: "vector-dsp" }',
+                    options: { targetProfile: "vector-dsp" },
+                },
+                {
+                    label: 'Stage 3: Schedule Preset "sfu-loops"',
+                    phaseTag: "Phase 2 (Scheduled)",
+                    explanation:
+                        "Applying `Schedule.preset('sfu-loops')` selects `LowerSoftmaxLoop`, emitting a compact nested 2-level loop directly (26 total ops vs 57 in flat mode, `Δ=0` in ORT).",
+                    optionsSummary:
+                        '{ targetProfile: "vector-dsp", schedule: Schedule.preset("sfu-loops") }',
+                    options: {
+                        targetProfile: "vector-dsp",
+                        schedule: Schedule.preset("sfu-loops"),
+                    },
+                },
+            ],
+        );
+
+        ctx.walkthroughs = [cnnWalkthrough, softmaxWalkthrough];
+
         ctx.lineageData = {
             cnnOriginalOps: origOps,
             cnnRecordedPatches: cnnReport.history.getHistory().length,
@@ -332,10 +500,10 @@ export const LineageAnalysis: AnalysisModule = {
         };
         ctx.showcaseLinks.push({
             moduleId: "lineage",
-            title: "Per-Node Lineage, Selective Undo & Graph Partitioning",
+            title: "Per-Node History, Selective Undo & Graph Partitioning",
             reportRelPath: "showcases/04_lineage_and_partitioning.md",
             summary:
-                "Mermaid derivation lineage graphs, `canUndoNode`/`undoNode` selective rollback, reversible `ConvBnFoldingPass`, and `GraphPartitioner` head/tail SVGs + `.onnx` exports.",
+                "Per-node history graphs, `canUndoNode`/`undoNode` selective rollback, reversible `ConvBnFoldingPass`, `GraphPartitioner` head/tail SVGs + `.onnx`, and 4-stage lowering walkthroughs.",
         });
     },
 };

@@ -10,7 +10,11 @@ import type {
     ScalarReadinessStatus,
 } from "../types.js";
 import type { ExperimentResult } from "../showcase/ExperimentRunner.js";
-import type { AnalysisContext, LineageWebData } from "../analyses/types.js";
+import type {
+    AnalysisContext,
+    LineageWebData,
+    WalkthroughWebEntry,
+} from "../analyses/types.js";
 
 export interface ProfileWebKpis {
     readonly totalOps: number;
@@ -50,6 +54,17 @@ export interface OperatorWebEntry {
         readonly shapeSupport: string;
     }[];
     readonly hasTreeSvg: boolean;
+    /** Approximation root primitives that cause this operator to be approximate (for What-If SFU Explorer). */
+    readonly approxRoots: readonly string[];
+    /** Isolated before/after Netron `.onnx` models and ONNX IR SVGs for this operator, if exported. */
+    readonly models?: {
+        readonly before?: string;
+        readonly scalarCgra?: string;
+        readonly vectorDsp?: string;
+        readonly beforeSvg?: string;
+        readonly scalarCgraSvg?: string;
+        readonly vectorDspSvg?: string;
+    };
 }
 
 export interface ProfileWebBundle {
@@ -74,6 +89,9 @@ export interface WebExperimentEntry {
     readonly id: string;
     readonly title: string;
     readonly summary: string;
+    readonly workloadId?: string;
+    readonly workloadName?: string;
+    readonly workloadRole?: "reference" | "spotlight";
     readonly baselineMetrics: ExperimentResult["baselineMetrics"];
     readonly beforeSvgPath?: string;
     readonly beforeOnnxPath?: string;
@@ -103,6 +121,7 @@ export interface AtlasWebBundle {
         readonly model?: readonly WebExperimentEntry[];
     };
     readonly lineage?: LineageWebData;
+    readonly walkthroughs?: readonly WalkthroughWebEntry[];
 }
 
 function normalizeFromShowcasesDir(relPath: string | undefined): string | undefined {
@@ -119,6 +138,9 @@ function serializeExperiment(res: ExperimentResult): WebExperimentEntry {
         id: res.spec.id,
         title: res.spec.title,
         summary: res.spec.summary,
+        ...(res.spec.workloadId !== undefined ? { workloadId: res.spec.workloadId } : {}),
+        ...(res.spec.workloadName !== undefined ? { workloadName: res.spec.workloadName } : {}),
+        ...(res.spec.workloadRole !== undefined ? { workloadRole: res.spec.workloadRole } : {}),
         baselineMetrics: res.baselineMetrics,
         ...(beforeSvgPath !== undefined ? { beforeSvgPath } : {}),
         ...(beforeOnnxPath !== undefined ? { beforeOnnxPath } : {}),
@@ -160,33 +182,94 @@ function serializeProfile(
 
     const isCgra = report.profile.name === "scalar-cgra";
 
+    // Build exact per-operator approximation root map by walking recipe dependencies
+    const approxRootSet = new Set((report.approximationHotspots ?? []).map((h) => h.rootOp));
+    const recipeByName = new Map(report.recipes.map((r) => [r.name, r]));
+    const computeApproxRoots = (opType: string): string[] => {
+        const entry = report.operators.get(opType);
+        if (!entry || entry.status !== "fully-lowerable-approx") return [];
+        const bestSet =
+            entry.atlasDetail?.terminalSets.find(
+                (ts) => ts.id === entry.atlasDetail?.bestTerminalSetId,
+            ) ?? entry.atlasDetail?.terminalSets[0];
+        const roots = new Set<string>();
+        if (approxRootSet.has(opType)) roots.add(opType);
+        if (bestSet) {
+            for (const rName of bestSet.recipeChain) {
+                const rec = recipeByName.get(rName);
+                if (rec && rec.precision === "approximation") {
+                    for (const tOp of rec.targetOps) {
+                        if (approxRootSet.has(tOp)) roots.add(tOp);
+                    }
+                }
+            }
+        }
+        // Fallback: check transitive hotspots sole-blocker/sample membership
+        if (roots.size === 0) {
+            for (const h of report.approximationHotspots ?? []) {
+                if (h.soleBlockerOps.includes(opType) || h.rootOp === opType) {
+                    roots.add(h.rootOp);
+                }
+            }
+        }
+        return Array.from(roots).sort();
+    };
+
     const operators: OperatorWebEntry[] = ops
         .filter((o) => o.directRecipes.length > 0 || o.producedByRecipes.length > 0 || o.isNativePrimitive)
         .sort((a, b) => a.opType.localeCompare(b.opType))
-        .map((o) => ({
-            opType: o.opType,
-            ...(o.category !== undefined ? { category: o.category } : {}),
-            status: o.status,
-            isNativePrimitive: o.isNativePrimitive,
-            level: o.hierarchyMetrics?.level ?? -1,
-            maxLoweringDepth: o.maxLoweringDepth,
-            ...(o.bestShapeSupport !== undefined ? { bestShapeSupport: o.bestShapeSupport } : {}),
-            ...(o.atlasDetail !== undefined
-                ? {
-                      scalarReadiness: o.atlasDetail.scalarReadiness,
-                      bestScalarComputeRatio: o.atlasDetail.bestScalarComputeRatio,
-                  }
-                : {}),
-            blockingLeafGaps: o.blockingLeafGaps,
-            directRecipes: o.directRecipes.map((r) => ({
-                name: r.name,
-                phase: r.phase,
-                precision: r.precision,
-                priority: r.priority,
-                shapeSupport: r.shapeSupport,
-            })),
-            hasTreeSvg: fs.existsSync(path.join(outDir, "trees", `${o.opType}.svg`)),
-        }));
+        .map((o) => {
+            const beforeRel = `models/operators/${o.opType}/before.onnx`;
+            const cgraRel = `models/operators/${o.opType}/after_scalar_cgra.onnx`;
+            const dspRel = `models/operators/${o.opType}/after_vector_dsp.onnx`;
+            const beforeSvgRel = `models/operators/${o.opType}/before.svg`;
+            const cgraSvgRel = `models/operators/${o.opType}/after_scalar_cgra.svg`;
+            const dspSvgRel = `models/operators/${o.opType}/after_vector_dsp.svg`;
+            const hasBefore = fs.existsSync(path.join(outDir, beforeRel));
+            const hasCgra = fs.existsSync(path.join(outDir, cgraRel));
+            const hasDsp = fs.existsSync(path.join(outDir, dspRel));
+            const hasBeforeSvg = fs.existsSync(path.join(outDir, beforeSvgRel));
+            const hasCgraSvg = fs.existsSync(path.join(outDir, cgraSvgRel));
+            const hasDspSvg = fs.existsSync(path.join(outDir, dspSvgRel));
+            const models =
+                hasBefore || hasCgra || hasDsp || hasBeforeSvg || hasCgraSvg || hasDspSvg
+                    ? {
+                          ...(hasBefore ? { before: beforeRel } : {}),
+                          ...(hasCgra ? { scalarCgra: cgraRel } : {}),
+                          ...(hasDsp ? { vectorDsp: dspRel } : {}),
+                          ...(hasBeforeSvg ? { beforeSvg: beforeSvgRel } : {}),
+                          ...(hasCgraSvg ? { scalarCgraSvg: cgraSvgRel } : {}),
+                          ...(hasDspSvg ? { vectorDspSvg: dspSvgRel } : {}),
+                      }
+                    : undefined;
+
+            return {
+                opType: o.opType,
+                ...(o.category !== undefined ? { category: o.category } : {}),
+                status: o.status,
+                isNativePrimitive: o.isNativePrimitive,
+                level: o.hierarchyMetrics?.level ?? -1,
+                maxLoweringDepth: o.maxLoweringDepth,
+                ...(o.bestShapeSupport !== undefined ? { bestShapeSupport: o.bestShapeSupport } : {}),
+                ...(o.atlasDetail !== undefined
+                    ? {
+                          scalarReadiness: o.atlasDetail.scalarReadiness,
+                          bestScalarComputeRatio: o.atlasDetail.bestScalarComputeRatio,
+                      }
+                    : {}),
+                blockingLeafGaps: o.blockingLeafGaps,
+                directRecipes: o.directRecipes.map((r) => ({
+                    name: r.name,
+                    phase: r.phase,
+                    precision: r.precision,
+                    priority: r.priority,
+                    shapeSupport: r.shapeSupport,
+                })),
+                hasTreeSvg: fs.existsSync(path.join(outDir, "trees", `${o.opType}.svg`)),
+                approxRoots: computeApproxRoots(o.opType),
+                ...(models !== undefined ? { models } : {}),
+            };
+        });
 
     return {
         name: report.profile.name,
@@ -291,6 +374,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
     };
 
     const lineage = ctx.lineageData ?? existing.lineage;
+    const walkthroughs = ctx.walkthroughs ?? existing.walkthroughs;
 
     const bundle: AtlasWebBundle = {
         schemaVersion: 1,
@@ -298,6 +382,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
         profiles,
         showcases,
         ...(lineage !== undefined ? { lineage } : {}),
+        ...(walkthroughs !== undefined ? { walkthroughs } : {}),
     };
 
     fs.writeFileSync(jsonPath, JSON.stringify(bundle, null, 2), "utf8");
