@@ -90,17 +90,18 @@ export class DynamicProbeVerifier {
         };
 
         const graph = buildGraph();
-        const transformed = new OnnxGraphTransformer({
+        const report = new OnnxGraphTransformer({
             canonicalize: true,
             loopLowering: true,
             fuse: true,
             coalesce: true,
-            recurse: true,
             optimize: true,
             decomposeForCgra: false,
             indexingMode: IndexingMode.Pointer,
+            ...(profile !== undefined ? { targetProfile: profile } : { recurse: true }),
             ...extraOpts,
-        }).apply(graph, false);
+        }).applyWithReport(graph, false);
+        const transformed = report.graph;
 
         const bucketMap = new Map<string, OpQuantityEntry>();
         const actualSet = new Set<string>();
@@ -173,6 +174,7 @@ export class DynamicProbeVerifier {
             fusionBarrierOps: Array.from(barrierSet).sort(),
             unloweredNonNativeOps,
             totalOps,
+            compileDurationMs: report.passReport.totalDurationMs,
         };
     }
 
@@ -181,7 +183,8 @@ export class DynamicProbeVerifier {
         profile?: HardwareProfile,
         options: { strictScalarRecurse?: boolean } = {},
     ): FusedLoweringMetrics[] {
-        const defaultRecurse = options.strictScalarRecurse ?? profile?.name === "scalar-cgra";
+        const defaultRecurse =
+            options.strictScalarRecurse ?? profile?.defaultOptions?.recurse ?? true;
 
         return opTypes.map((opType) => {
             try {
@@ -302,7 +305,8 @@ export class DynamicProbeVerifier {
         profile?: HardwareProfile,
         options: { strictScalarRecurse?: boolean } = {},
     ): FusedLoweringMetrics[] {
-        const defaultRecurse = options.strictScalarRecurse ?? profile?.name === "scalar-cgra";
+        const defaultRecurse =
+            options.strictScalarRecurse ?? profile?.defaultOptions?.recurse ?? true;
 
         const scenarios: Array<{
             name: string;

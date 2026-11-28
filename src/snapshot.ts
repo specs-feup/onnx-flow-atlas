@@ -33,12 +33,8 @@ export async function generateFullSnapshot(outDir: string = "atlas"): Promise<vo
         .filter((o) => o.atlasDetail !== undefined && !o.isNativePrimitive)
         .map((o) => o.opType)
         .sort();
-    const fusedBenchmarks = verifier.measureFusedBenchmarks(allBenchmarkOps, cgraProfile, {
-        strictScalarRecurse: true,
-    });
-    const scenarioBenchmarks = verifier.measureScenarioBenchmarks(cgraProfile, {
-        strictScalarRecurse: true,
-    });
+    const fusedBenchmarks = verifier.measureFusedBenchmarks(allBenchmarkOps, cgraProfile);
+    const scenarioBenchmarks = verifier.measureScenarioBenchmarks(cgraProfile);
     const cgraReport = {
         ...baseCgraReport,
         fusedBenchmarks,
@@ -73,12 +69,8 @@ export async function generateFullSnapshot(outDir: string = "atlas"): Promise<vo
         .sort();
     const dspReport = {
         ...baseDspReport,
-        fusedBenchmarks: verifier.measureFusedBenchmarks(dspBenchmarkOps, dspProfile, {
-            strictScalarRecurse: false,
-        }),
-        scenarioBenchmarks: verifier.measureScenarioBenchmarks(dspProfile, {
-            strictScalarRecurse: false,
-        }),
+        fusedBenchmarks: verifier.measureFusedBenchmarks(dspBenchmarkOps, dspProfile),
+        scenarioBenchmarks: verifier.measureScenarioBenchmarks(dspProfile),
     };
 
     fs.writeFileSync(

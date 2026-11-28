@@ -244,7 +244,7 @@ export class MarkdownReporter {
             const passedCount = sortedBenchmarks.filter((b) => b.succeeded).length;
             lines.push(
                 `### 6.1 End-to-End Fused Lowering Benchmarks (\`Canonicalization + Fused LoopLowering\`)`,
-                `Measures actual node counts across **${sortedBenchmarks.length}** decomposable operators (**${passedCount}** succeeded) under profile \`${report.profile.name}\` (\`fuse: true, coalesce: true, optimize: true, indexingMode: Pointer, recurse: ${report.profile.name === "scalar-cgra" ? "true" : "false"}\`), compared against actual \`fuse: false\` loop counts. Sorted descending by fused \`Loop\` count and total fused ops.`,
+                `Measures actual node counts across **${sortedBenchmarks.length}** decomposable operators (**${passedCount}** succeeded) under profile \`${report.profile.name}\` (\`targetProfile: "${report.profile.name}", fuse: true, coalesce: true, optimize: true, indexingMode: Pointer, recurse: ${report.profile.defaultOptions?.recurse ?? false}\`), compared against actual \`fuse: false\` loop counts. Sorted descending by fused \`Loop\` count and total fused ops.`,
                 ``,
                 `| Operator | Status | Fused \`Loop\`s | Max Depth | Unfused \`Loop\`s (\`fuse=false\`) | Fused \`0D\` Compute | Fused Indexing | Fused Control/Mem/View | Infra / 0D | Barriers | Non-Native Leaks | Mode / Schedule Deltas | Total Fused Ops |`,
                 `| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- | :--- | :---: |`,

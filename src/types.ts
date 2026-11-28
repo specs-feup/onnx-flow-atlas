@@ -1,41 +1,17 @@
-import type { RecipePhase, RecipePrecision, OpCategory, RecipeShapeSupport } from "@specs-feup/onnx-flow";
+import {
+    BUILTIN_TARGET_PROFILES,
+    type TargetProfile,
+    type RecipePhase,
+    type RecipePrecision,
+    type OpCategory,
+    type RecipeShapeSupport,
+} from "@specs-feup/onnx-flow";
 
-export interface HardwareProfile {
-    readonly name: string;
-    readonly description: string;
-    /** Operations natively supported by the target backend (need no further decomposition) */
-    readonly nativePrimitives: ReadonlySet<string>;
-}
+/** Backwards-compatible alias for `@specs-feup/onnx-flow`'s `TargetProfile`. */
+export type HardwareProfile = TargetProfile;
 
-export const BUILTIN_PROFILES: Record<string, HardwareProfile> = {
-    "scalar-cgra": {
-        name: "scalar-cgra",
-        description: "Strict Scalar/AGU CGRA (Basic ALU, Logic, Loop control, Gather/Scatter memory)",
-        nativePrimitives: new Set([
-            // Arithmetic & Logic
-            "Add", "Sub", "Mul", "And", "Or", "Xor", "Not",
-            "Equal", "Greater", "Less", "Where", "Cast",
-            // Bitwise Ops
-            "BitShift", "BitwiseAnd", "BitwiseOr", "BitwiseXor",
-            // Control Flow & Memory Access
-            "Loop", "If", "Gather", "ScatterElements",
-            // Zero-cost / Metadata View Ops
-            "Reshape", "Squeeze", "Unsqueeze", "Identity", "Constant", "ConstantOfShape", "Shape", "Size",
-        ]),
-    },
-    "vector-dsp": {
-        name: "vector-dsp",
-        description: "Vector DSP supporting native reductions, slicing, bitwise ALU, and basic math",
-        nativePrimitives: new Set([
-            "Add", "Sub", "Mul", "Div", "Max", "Min", "Abs", "Neg", "Exp", "Sqrt",
-            "And", "Or", "Xor", "Not", "Equal", "Greater", "Less", "Where", "Cast",
-            "BitShift", "BitwiseAnd", "BitwiseOr", "BitwiseXor",
-            "ReduceSum", "ReduceMax", "ReduceMin", "ReduceProd",
-            "Loop", "If", "Gather", "ScatterElements", "Slice", "Concat", "Pad",
-            "Reshape", "Squeeze", "Unsqueeze", "Identity", "Constant", "ConstantOfShape", "Shape", "Size",
-        ]),
-    },
-};
+/** Built-in target hardware profiles sourced directly from `@specs-feup/onnx-flow`. */
+export const BUILTIN_PROFILES: Record<string, HardwareProfile> = BUILTIN_TARGET_PROFILES;
 
 /** Dimensionality stratification for ONNX operators */
 export type TensorRankBucket = "0D" | "1D" | "2D" | "ND" | "unknown";
@@ -210,6 +186,8 @@ export interface FusedLoweringMetrics {
     readonly unloweredNonNativeOps: string[];
     readonly variants?: FusedModeVariant[];
     readonly totalOps: number;
+    /** End-to-end compilation time reported by `OnnxGraphTransformer.applyWithReport`. */
+    readonly compileDurationMs?: number;
     readonly error?: string;
 }
 
