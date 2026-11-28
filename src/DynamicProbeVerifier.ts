@@ -181,10 +181,27 @@ export class DynamicProbeVerifier {
     public measureFusedBenchmarks(
         opTypes: string[] = DEFAULT_FUSED_BENCHMARK_OPS,
         profile?: HardwareProfile,
-        options: { strictScalarRecurse?: boolean } = {},
+        options: { strictScalarRecurse?: boolean; skipHeavyUnfused?: boolean } = {},
     ): FusedLoweringMetrics[] {
         const defaultRecurse =
             options.strictScalarRecurse ?? profile?.defaultOptions?.recurse ?? true;
+        const heavyUnfusedOps = new Set([
+            "GRU",
+            "LSTM",
+            "Acosh",
+            "Asinh",
+            "Atanh",
+            "Log",
+            "LogSoftmax",
+            "SoftmaxCrossEntropyLoss",
+            "LayerNormalization",
+            "GroupNormalization",
+            "InstanceNormalization",
+            "Attention",
+            "Cosh",
+            "BatchNormalization",
+            "DynamicQuantizeLinear",
+        ]);
 
         return opTypes.map((opType) => {
             try {
@@ -197,12 +214,16 @@ export class DynamicProbeVerifier {
                 let unfusedLoopCount: number | undefined;
                 let unfusedTotalOps: number | undefined;
                 if (base.loopCount > 0) {
-                    const unfusedRes = this.measureGraphPipeline(build, profile, {
-                        fuse: false,
-                        recurse: defaultRecurse,
-                    });
-                    unfusedLoopCount = unfusedRes.loopCount;
-                    unfusedTotalOps = unfusedRes.totalOps;
+                    const skipUnfused =
+                        options.skipHeavyUnfused === true && heavyUnfusedOps.has(opType);
+                    if (!skipUnfused) {
+                        const unfusedRes = this.measureGraphPipeline(build, profile, {
+                            fuse: false,
+                            recurse: defaultRecurse,
+                        });
+                        unfusedLoopCount = unfusedRes.loopCount;
+                        unfusedTotalOps = unfusedRes.totalOps;
+                    }
 
                     const scanRes = this.measureGraphPipeline(build, profile, {
                         useScanOutputs: true,

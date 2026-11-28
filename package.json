@@ -10,12 +10,16 @@
         "start": "node out/src/index.js",
         "use:local": "npm link --force ../onnx-flow",
         "use:npm": "npm unlink --no-save @specs-feup/onnx-flow && npm install",
+        "atlas": "npm run build && node out/src/snapshot.js",
+        "showcase": "npm run build && node out/src/snapshot.js atlas --only showcase",
         "snapshot": "npm run build && node out/src/index.js",
+        "snapshot:fast": "npm run build && node out/src/snapshot.js atlas --fast",
         "snapshot:all": "npm run build && node out/src/snapshot.js atlas"
     },
     "dependencies": {
         "@specs-feup/onnx-flow": "file:../onnx-flow",
         "node-graphviz": "^0.1.1",
+        "onnxruntime-web": "^1.31.1",
         "yargs": "^17.7.2"
     },
     "devDependencies": {
