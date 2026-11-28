@@ -186,10 +186,13 @@ export const OptimizationsAnalysis: AnalysisModule = {
             ``,
         ];
 
+        const results = [];
         for (const spec of specs) {
             const res = await runExperiment(spec, expCfg);
+            results.push(res);
             mdLines.push(...renderExperimentMarkdown(res));
         }
+        ctx.showcaseExperiments.optimizations = results;
 
         const outPath = path.join(showcasesDir, "02_optimizations.md");
         fs.writeFileSync(outPath, mdLines.join("\n"), "utf8");

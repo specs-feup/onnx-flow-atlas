@@ -78,6 +78,7 @@ export const ModelAnalysis: AnalysisModule = {
         };
 
         const res = await runExperiment(spec, expCfg);
+        ctx.showcaseExperiments.model = [...(ctx.showcaseExperiments.model ?? []), res];
         const mdLines: string[] = [
             `# Custom ONNX Model Diagnostic — \`${path.basename(absPath)}\``,
             ``,

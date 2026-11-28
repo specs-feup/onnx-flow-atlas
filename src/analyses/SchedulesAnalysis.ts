@@ -139,10 +139,13 @@ export const SchedulesAnalysis: AnalysisModule = {
             ``,
         ];
 
+        const results = [];
         for (const spec of specs) {
             const res = await runExperiment(spec, expCfg);
+            results.push(res);
             mdLines.push(...renderExperimentMarkdown(res));
         }
+        ctx.showcaseExperiments.schedules = results;
 
         const outPath = path.join(showcasesDir, "03_schedules_and_codegen.md");
         fs.writeFileSync(outPath, mdLines.join("\n"), "utf8");

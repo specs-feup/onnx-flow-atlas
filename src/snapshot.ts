@@ -19,6 +19,7 @@ import { OptimizationsAnalysis } from "./analyses/OptimizationsAnalysis.js";
 import { SchedulesAnalysis } from "./analyses/SchedulesAnalysis.js";
 import { LineageAnalysis } from "./analyses/LineageAnalysis.js";
 import { ModelAnalysis } from "./analyses/ModelAnalysis.js";
+import { exportAtlasWebBundle } from "./web/AtlasDataExporter.js";
 
 const MODULE_REGISTRY: Record<AnalysisModuleId, AnalysisModule> = {
     coverage: CoverageAnalysis,
@@ -298,6 +299,7 @@ export async function generateFullSnapshot(
         ...(opts.opsFilter !== undefined ? { opsFilter: opts.opsFilter } : {}),
         ...(opts.customModelPath !== undefined ? { customModelPath: opts.customModelPath } : {}),
         showcaseLinks: [],
+        showcaseExperiments: {},
     };
 
     const tStart = performance.now();
@@ -309,6 +311,9 @@ export async function generateFullSnapshot(
         console.log(`[Atlas] ✓ ${mod.id} (${((performance.now() - t0) / 1000).toFixed(1)}s)`);
     }
 
+    // Export structured `data/atlas.json` and static zero-server Web Observatory files
+    exportAtlasWebBundle(ctx);
+
     // Only rewrite README when coverage ran or README doesn't exist yet (so running a single
     // showcase module doesn't erase the 139-op table from an earlier full run unless coverage ran)
     if (ctx.cgraReport !== undefined || !fs.existsSync(path.join(outDir, "README.md"))) {
@@ -316,7 +321,7 @@ export async function generateFullSnapshot(
     }
 
     console.log(
-        `[Atlas] Complete in ${((performance.now() - tStart) / 1000).toFixed(1)}s! Artifacts written to ./${outDir}/ (open ./${outDir}/README.md)`,
+        `[Atlas] Complete in ${((performance.now() - tStart) / 1000).toFixed(1)}s! Artifacts written to ./${outDir}/ (Markdown: ./${outDir}/README.md | Web: npm run web)`,
     );
 }
 

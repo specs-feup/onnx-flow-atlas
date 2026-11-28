@@ -278,6 +278,58 @@ export const LineageAnalysis: AnalysisModule = {
 
         const outPath = path.join(showcasesDir, "04_lineage_and_partitioning.md");
         fs.writeFileSync(outPath, lines.join("\n"), "utf8");
+        ctx.lineageData = {
+            cnnOriginalOps: origOps,
+            cnnRecordedPatches: cnnReport.history.getHistory().length,
+            cnnLoops: finalLoops.map((loopOp) => ({
+                id: loopOp.id,
+                sources: cnnReport.history.getSourceNodes(loopOp.id),
+                steps: cnnReport.history.getNodeLineage(loopOp.id).map((e) => ({
+                    stepIndex: e.stepIndex,
+                    label: e.recipeName ?? e.passName ?? e.opportunityId,
+                    role: e.role,
+                })),
+            })),
+            selectiveUndo: [
+                {
+                    scenario: "Independent branch (Relu)",
+                    targetNode: reluIndepOrig.id,
+                    canUndo: indepUndoCheck.canUndo,
+                    outcome: `Selectively undone out-of-order (${opsBeforeUndo} → ${opsAfterSelectiveUndo} ops; Relu restored: ${indepRestored})`,
+                },
+                {
+                    scenario: "Upstream producer (Relu)",
+                    targetNode: reluChainOrig.id,
+                    canUndo: chainUndoCheck.canUndo,
+                    outcome: chainUndoCheck.reason ?? "No blocking steps",
+                },
+                {
+                    scenario: "Reversible ConvBnFoldingPass",
+                    targetNode: "BatchNormalization",
+                    canUndo: true,
+                    outcome: `Folded BN away (BN present: ${bnPresentAfterFold}) → history.undo() restored BN & Conv weights (restored: ${bnRestoredAfterUndo})`,
+                },
+            ],
+            partition: {
+                splitNode: bnNode.id,
+                cutTensors: partitioned.getBoundaryTensors().map((t) => t.tensorId),
+                originalOps: origMetrics.totalOps,
+                originalTypes: Object.keys(origMetrics.opCountsByType),
+                headOps: headMetrics.totalOps,
+                headTypes: Object.keys(headMetrics.opCountsByType),
+                tailOps: tailMetrics.totalOps,
+                tailTypes: Object.keys(tailMetrics.opCountsByType),
+                svgs: {
+                    ...(origSvgRel ? { original: `showcases/${origSvgRel}` } : {}),
+                    ...(headSvgRel ? { head: `showcases/${headSvgRel}` } : {}),
+                    ...(tailSvgRel ? { tail: `showcases/${tailSvgRel}` } : {}),
+                },
+                onnx: {
+                    ...(headOnnxRel ? { head: headOnnxRel.replace(/^\.\.\//, "") } : {}),
+                    ...(tailOnnxRel ? { tail: tailOnnxRel.replace(/^\.\.\//, "") } : {}),
+                },
+            },
+        };
         ctx.showcaseLinks.push({
             moduleId: "lineage",
             title: "Per-Node Lineage, Selective Undo & Graph Partitioning",

@@ -2,7 +2,41 @@ import fs from "fs";
 import path from "path";
 import { graphviz } from "node-graphviz";
 import type { AnalyzedRecipe, LibraryAnalysisReport } from "../types.js";
-import type { ExperimentRunConfig } from "../showcase/ExperimentRunner.js";
+import type { ExperimentResult, ExperimentRunConfig } from "../showcase/ExperimentRunner.js";
+
+export interface LineageLoopWebEntry {
+    readonly id: string;
+    readonly sources: readonly string[];
+    readonly steps: readonly {
+        readonly stepIndex: number;
+        readonly label: string;
+        readonly role: string;
+    }[];
+}
+
+export interface LineageWebData {
+    readonly cnnOriginalOps: readonly { readonly id: string; readonly type: string }[];
+    readonly cnnRecordedPatches: number;
+    readonly cnnLoops: readonly LineageLoopWebEntry[];
+    readonly selectiveUndo: readonly {
+        readonly scenario: string;
+        readonly targetNode: string;
+        readonly canUndo: boolean;
+        readonly outcome: string;
+    }[];
+    readonly partition: {
+        readonly splitNode: string;
+        readonly cutTensors: readonly string[];
+        readonly originalOps: number;
+        readonly originalTypes: readonly string[];
+        readonly headOps: number;
+        readonly headTypes: readonly string[];
+        readonly tailOps: number;
+        readonly tailTypes: readonly string[];
+        readonly svgs: { readonly original?: string; readonly head?: string; readonly tail?: string };
+        readonly onnx: { readonly head?: string; readonly tail?: string };
+    };
+}
 
 export type AnalysisModuleId =
     | "coverage"
@@ -52,6 +86,10 @@ export interface AnalysisContext {
     dspReport?: LibraryAnalysisReport;
     /** Collected showcase links used to build the top-level `atlas/README.md` landing page. */
     readonly showcaseLinks: AnalysisSummaryLink[];
+    /** Structured experiment results keyed by showcase module id (`targets`, `optimizations`, `schedules`, `model`). */
+    readonly showcaseExperiments: Partial<Record<"targets" | "optimizations" | "schedules" | "model", ExperimentResult[]>>;
+    /** Structured lineage, selective-undo, and partitioning data for `atlas/data/atlas.json`. */
+    lineageData?: LineageWebData;
 }
 
 export interface AnalysisModule {

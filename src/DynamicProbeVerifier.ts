@@ -185,23 +185,6 @@ export class DynamicProbeVerifier {
     ): FusedLoweringMetrics[] {
         const defaultRecurse =
             options.strictScalarRecurse ?? profile?.defaultOptions?.recurse ?? true;
-        const heavyUnfusedOps = new Set([
-            "GRU",
-            "LSTM",
-            "Acosh",
-            "Asinh",
-            "Atanh",
-            "Log",
-            "LogSoftmax",
-            "SoftmaxCrossEntropyLoss",
-            "LayerNormalization",
-            "GroupNormalization",
-            "InstanceNormalization",
-            "Attention",
-            "Cosh",
-            "BatchNormalization",
-            "DynamicQuantizeLinear",
-        ]);
 
         return opTypes.map((opType) => {
             try {
@@ -214,9 +197,7 @@ export class DynamicProbeVerifier {
                 let unfusedLoopCount: number | undefined;
                 let unfusedTotalOps: number | undefined;
                 if (base.loopCount > 0) {
-                    const skipUnfused =
-                        options.skipHeavyUnfused === true && heavyUnfusedOps.has(opType);
-                    if (!skipUnfused) {
+                    if (options.skipHeavyUnfused !== true) {
                         const unfusedRes = this.measureGraphPipeline(build, profile, {
                             fuse: false,
                             recurse: defaultRecurse,

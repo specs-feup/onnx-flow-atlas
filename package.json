@@ -14,7 +14,8 @@
         "showcase": "npm run build && node out/src/snapshot.js atlas --only showcase",
         "snapshot": "npm run build && node out/src/index.js",
         "snapshot:fast": "npm run build && node out/src/snapshot.js atlas --fast",
-        "snapshot:all": "npm run build && node out/src/snapshot.js atlas"
+        "snapshot:all": "npm run build && node out/src/snapshot.js atlas",
+        "web": "npm run build && node out/src/web/serve.js atlas"
     },
     "dependencies": {
         "@specs-feup/onnx-flow": "file:../onnx-flow",
