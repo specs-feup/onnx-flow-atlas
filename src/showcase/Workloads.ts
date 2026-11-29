@@ -118,7 +118,9 @@ export const SHOWCASE_WORKLOADS = {
             const b = new GraphBuilder(g, "res");
             const x = b.createTensor("X", DataType.FLOAT, [1, 4, 4], "input");
             const [r1] = b.createOp("Relu", [x], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
-            const [s1] = b.createOp("Sigmoid", [r1], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
+            const [s1] = b.createOp("Sigmoid", [r1], {}, [
+                { type: DataType.FLOAT, shape: [1, 4, 4] },
+            ]);
             const [n1] = b.createOp("Neg", [r1], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
             if (s1.is(TensorNode)) s1.as(TensorNode).setType("output");
             if (n1.is(TensorNode)) n1.as(TensorNode).setType("output");
@@ -151,19 +153,37 @@ export const SHOWCASE_WORKLOADS = {
             const zero = b.createConstant("zero", scalarFloat(0));
             const one = b.createConstant("one", scalarFloat(1));
 
-            const [cfAdd] = b.createOp("Add", [c1, c2], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
-            const [cfMul] = b.createOp("Mul", [cfAdd, c2], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+            const [cfAdd] = b.createOp("Add", [c1, c2], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
+            const [cfMul] = b.createOp("Mul", [cfAdd, c2], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
 
-            const [xPlus0] = b.createOp("Add", [x, zero], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
-            const [xTimes1] = b.createOp("Mul", [xPlus0, one], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+            const [xPlus0] = b.createOp("Add", [x, zero], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
+            const [xTimes1] = b.createOp("Mul", [xPlus0, one], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
 
-            const [idOut] = b.createOp("Identity", [xTimes1], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+            const [idOut] = b.createOp("Identity", [xTimes1], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
 
-            const [dupA] = b.createOp("Add", [idOut, cfMul], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
-            const [dupB] = b.createOp("Add", [idOut, cfMul], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
-            const [y] = b.createOp("Mul", [dupA, dupB], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+            const [dupA] = b.createOp("Add", [idOut, cfMul], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
+            const [dupB] = b.createOp("Add", [idOut, cfMul], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
+            const [y] = b.createOp("Mul", [dupA, dupB], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
 
-            const [dead1] = b.createOp("Sub", [x, c1], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+            const [dead1] = b.createOp("Sub", [x, c1], {}, [
+                { type: DataType.FLOAT, shape: [2, 4] },
+            ]);
             b.createOp("Mul", [dead1, c2], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
 
             if (y.is(TensorNode)) y.as(TensorNode).setType("output");

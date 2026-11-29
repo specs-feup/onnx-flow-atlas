@@ -140,9 +140,7 @@ export async function runExperiment(
         }
     }
 
-    const feeds = config.verifyOrt
-        ? buildDeterministicFeeds(baselineGraph, spec.id)
-        : undefined;
+    const feeds = config.verifyOrt ? buildDeterministicFeeds(baselineGraph, spec.id) : undefined;
 
     const variantResults: ExperimentVariantResult[] = [];
 
@@ -151,7 +149,8 @@ export async function runExperiment(
             const graph = spec.buildGraph();
             const transformer = new OnnxGraphTransformer(variant.options);
             const resolvedProfile =
-                transformer.getTargetProfile() ?? resolveTargetProfile(variant.options.targetProfile);
+                transformer.getTargetProfile() ??
+                resolveTargetProfile(variant.options.targetProfile);
 
             let passes: readonly PassExecutionEntry[];
             let compileDurationMs: number;
@@ -260,7 +259,9 @@ function formatOrtBadge(ort?: OrtVerificationResult): string {
 }
 
 function formatOpSummary(opCounts: Readonly<Record<string, number>>): string {
-    const entries = Object.entries(opCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const entries = Object.entries(opCounts).sort(
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
     if (entries.length === 0) return "None";
     const top = entries.slice(0, 6).map(([k, v]) => `\`${k}\`×${v}`);
     if (entries.length > 6) top.push(`*(+${entries.length - 6} more)*`);
@@ -279,7 +280,7 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         ``,
         spec.summary,
         ``,
-        `- **Baseline Graph:** **${baselineMetrics.totalOps}** ops (${formatOpSummary(baselineMetrics.opCountsByType)})${result.beforeOnnxRelPath ? ` · [Open baseline \`.onnx\` (Netron)](${result.beforeOnnxRelPath})` : ""}`,
+        `- **Baseline Graph:** **${baselineMetrics.totalOps}** ops (${formatOpSummary(baselineMetrics.opCountsByType)})${result.beforeOnnxRelPath !== undefined && result.beforeOnnxRelPath.length > 0 ? ` · [Open baseline \`.onnx\` (Netron)](${result.beforeOnnxRelPath})` : ""}`,
         ``,
         `| Configuration | Total Ops | Loops (Max Depth) | Compile Time | Non-Native Leaks | ORT Equivalence | Top Emitted Ops | Artifacts |`,
         `| :--- | :---: | :---: | :---: | :--- | :---: | :--- | :---: |`,
@@ -297,7 +298,9 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         const sign = deltaPct > 0 ? "+" : "";
         const opsCell = `**${r.metrics.totalOps}** (${sign}${deltaPct}%)`;
         const loopsCell =
-            r.metrics.loopCount > 0 ? `**${r.metrics.loopCount}** (d=${r.metrics.maxLoopDepth})` : "0";
+            r.metrics.loopCount > 0
+                ? `**${r.metrics.loopCount}** (d=${r.metrics.maxLoopDepth})`
+                : "0";
         const timeCell = `${r.compileDurationMs.toFixed(1)} ms`;
         const leaksCell =
             r.nonNativeLeaks.length > 0
@@ -306,8 +309,12 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         const ortCell = formatOrtBadge(r.ort);
         const topOpsCell = formatOpSummary(r.metrics.opCountsByType);
         const artifactLinks: string[] = [];
-        if (r.svgRelPath) artifactLinks.push(`[SVG](${r.svgRelPath})`);
-        if (r.onnxRelPath) artifactLinks.push(`[.onnx](${r.onnxRelPath})`);
+        if (r.svgRelPath !== undefined && r.svgRelPath.length > 0) {
+            artifactLinks.push(`[SVG](${r.svgRelPath})`);
+        }
+        if (r.onnxRelPath !== undefined && r.onnxRelPath.length > 0) {
+            artifactLinks.push(`[.onnx](${r.onnxRelPath})`);
+        }
         const artifactCell = artifactLinks.join(" · ") || "—";
 
         lines.push(
@@ -330,7 +337,9 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
     }
 
     // Collapsible per-pass execution telemetry (from `applyWithReport()`)
-    const mutatedVariants = result.variants.filter((v) => v.passes.length > 0 && v.error === undefined);
+    const mutatedVariants = result.variants.filter(
+        (v) => v.passes.length > 0 && v.error === undefined,
+    );
     if (mutatedVariants.length > 0) {
         lines.push(
             ``,
@@ -344,7 +353,10 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
             );
             lines.push(`#### ${v.variant.label}`);
             if (activePasses.length === 0) {
-                lines.push(`*No passes mutated the graph (${v.passes.length} passes ran in ${v.compileDurationMs.toFixed(1)} ms).*`, ``);
+                lines.push(
+                    `*No passes mutated the graph (${v.passes.length} passes ran in ${v.compileDurationMs.toFixed(1)} ms).*`,
+                    ``,
+                );
                 continue;
             }
             lines.push(

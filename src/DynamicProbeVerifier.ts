@@ -1,4 +1,3 @@
-import * as OnnxFlow from "@specs-feup/onnx-flow";
 import {
     OnnxGraph,
     OnnxGraphTransformer,
@@ -35,15 +34,36 @@ import type {
 
 const CONTROL_OPS = new Set(["Loop", "If", "Scan"]);
 const MEMORY_OPS = new Set([
-    "Gather", "ScatterElements", "ScatterND", "GatherND", "GatherElements",
+    "Gather",
+    "ScatterElements",
+    "ScatterND",
+    "GatherND",
+    "GatherElements",
 ]);
 const VIEW_OPS = new Set([
-    "Reshape", "Squeeze", "Unsqueeze", "Identity",
-    "Constant", "ConstantOfShape", "Shape", "Size",
+    "Reshape",
+    "Squeeze",
+    "Unsqueeze",
+    "Identity",
+    "Constant",
+    "ConstantOfShape",
+    "Shape",
+    "Size",
 ]);
 const INDEXING_ARITH_OPS = new Set([
-    "Add", "Sub", "Mul", "Div", "Mod", "Floor", "Cast", "Range",
-    "Equal", "Less", "Greater", "And", "Where",
+    "Add",
+    "Sub",
+    "Mul",
+    "Div",
+    "Mod",
+    "Floor",
+    "Cast",
+    "Range",
+    "Equal",
+    "Less",
+    "Greater",
+    "And",
+    "Where",
 ]);
 const INDEXING_BOOL_OPS = new Set(["Equal", "Less", "Greater", "And", "Or", "Not"]);
 const REDUCTION_OPS = new Set(["ArgMax", "ArgMin"]);
@@ -235,7 +255,10 @@ export class DynamicProbeVerifier {
                         fuseMultiOutput: true,
                         recurse: defaultRecurse,
                     });
-                    if (multiRes.loopCount !== base.loopCount || multiRes.totalOps !== base.totalOps) {
+                    if (
+                        multiRes.loopCount !== base.loopCount ||
+                        multiRes.totalOps !== base.totalOps
+                    ) {
                         variants.push({
                             label: "fuse_multi",
                             loopCount: multiRes.loopCount,
@@ -321,7 +344,9 @@ export class DynamicProbeVerifier {
                     const g = OnnxGraph.create();
                     const b = new GraphBuilder(g, "sc_det_dyn");
                     const x = b.createTensor("X", DataType.FLOAT, [-1, -1, -1], "input");
-                    const [out] = b.createOp("Det", [x], {}, [{ type: DataType.FLOAT, shape: [-1] }]);
+                    const [out] = b.createOp("Det", [x], {}, [
+                        { type: DataType.FLOAT, shape: [-1] },
+                    ]);
                     if (out.is(TensorNode)) out.as(TensorNode).setType("output");
                     return g;
                 },
@@ -349,7 +374,12 @@ export class DynamicProbeVerifier {
                     const [out] = b.createOp(
                         "AveragePool",
                         [x],
-                        { kernel_shape: [3, 3], strides: [1, 1], pads: [1, 1, 1, 1], count_include_pad: 0 },
+                        {
+                            kernel_shape: [3, 3],
+                            strides: [1, 1],
+                            pads: [1, 1, 1, 1],
+                            count_include_pad: 0,
+                        },
                         [{ type: DataType.FLOAT, shape: [1, 2, 8, 8] }],
                     );
                     if (out.is(TensorNode)) out.as(TensorNode).setType("output");
@@ -379,9 +409,15 @@ export class DynamicProbeVerifier {
                     const g = OnnxGraph.create();
                     const b = new GraphBuilder(g, "sc_res");
                     const x = b.createTensor("X", DataType.FLOAT, [1, 4, 4], "input");
-                    const [r1] = b.createOp("Relu", [x], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
-                    const [s1] = b.createOp("Sigmoid", [r1], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
-                    const [n1] = b.createOp("Neg", [r1], {}, [{ type: DataType.FLOAT, shape: [1, 4, 4] }]);
+                    const [r1] = b.createOp("Relu", [x], {}, [
+                        { type: DataType.FLOAT, shape: [1, 4, 4] },
+                    ]);
+                    const [s1] = b.createOp("Sigmoid", [r1], {}, [
+                        { type: DataType.FLOAT, shape: [1, 4, 4] },
+                    ]);
+                    const [n1] = b.createOp("Neg", [r1], {}, [
+                        { type: DataType.FLOAT, shape: [1, 4, 4] },
+                    ]);
                     const [addOut] = b.createOp("Add", [s1, n1], {}, [
                         { type: DataType.FLOAT, shape: [1, 4, 4] },
                     ]);
@@ -395,10 +431,16 @@ export class DynamicProbeVerifier {
                     const g = OnnxGraph.create();
                     const b = new GraphBuilder(g, "sc_llm");
                     const x = b.createTensor("X", DataType.FLOAT, [1, 2, 4, 4], "input");
-                    const sc = b.createConstant("Scale", makeTensorProto(DataType.FLOAT, [4], [1, 1, 1, 1]));
-                    const [rn] = b.createOp("RMSNormalization", [x, sc], { axis: -1, epsilon: 1e-5 }, [
-                        { type: DataType.FLOAT, shape: [1, 2, 4, 4] },
-                    ]);
+                    const sc = b.createConstant(
+                        "Scale",
+                        makeTensorProto(DataType.FLOAT, [4], [1, 1, 1, 1]),
+                    );
+                    const [rn] = b.createOp(
+                        "RMSNormalization",
+                        [x, sc],
+                        { axis: -1, epsilon: 1e-5 },
+                        [{ type: DataType.FLOAT, shape: [1, 2, 4, 4] }],
+                    );
                     const [att] = b.createOp(
                         "Attention",
                         [rn, rn, rn],
@@ -452,7 +494,7 @@ export class DynamicProbeVerifier {
                         });
                     }
                 }
-                if (sc.testPreset) {
+                if (sc.testPreset === true) {
                     const sfuRes = this.measureGraphPipeline(sc.build, profile, {
                         recurse: defaultRecurse,
                         schedule: Schedule.preset("sfu-loops"),
@@ -499,8 +541,7 @@ export class DynamicProbeVerifier {
 
         const canonRegistry: Record<string, new () => DecompositionRecipe> =
             Recipes.canonicalization;
-        const loopRegistry: Record<string, new () => LoopLoweringRecipe> =
-            Recipes.loopLowering;
+        const loopRegistry: Record<string, new () => LoopLoweringRecipe> = Recipes.loopLowering;
 
         for (const R of Object.values(canonRegistry)) {
             const inst = new R();
@@ -520,9 +561,10 @@ export class DynamicProbeVerifier {
             const auditsByOp: Record<string, DynamicProbeResult> = {};
 
             for (const testOp of analyzed.targetOps) {
-                auditsByOp[testOp] = isLoopLowering && loopRecipe
-                    ? this.probeLoopLoweringOp(loopRecipe, analyzed, testOp)
-                    : this.probeCanonicalizationOp(canonRecipe!, analyzed, testOp);
+                auditsByOp[testOp] =
+                    isLoopLowering && loopRecipe
+                        ? this.probeLoopLoweringOp(loopRecipe, analyzed, testOp)
+                        : this.probeCanonicalizationOp(canonRecipe!, analyzed, testOp);
             }
 
             analyzed.dynamicAuditsByOp = auditsByOp;
@@ -538,7 +580,10 @@ export class DynamicProbeVerifier {
         testOp: string,
     ): DynamicProbeResult {
         try {
-            const { graph, opNode, probeInputSummary } = this.buildSyntheticSingleOpGraph(testOp, recipe.name);
+            const { graph, opNode, probeInputSummary } = this.buildSyntheticSingleOpGraph(
+                testOp,
+                recipe.name,
+            );
             if (!recipe.match(opNode)) {
                 return this.makeFailedResult(
                     testOp,
@@ -628,7 +673,12 @@ export class DynamicProbeVerifier {
             const innerBuilder = new GraphBuilder(body, `probe_body_${recipe.name}_${testOp}`);
 
             const valueMap = new Map<string, ValueNode>();
-            const iter = innerBuilder.createTensor("loop_iter", DataType.INT64, [], "input") as ConcreteValueNode;
+            const iter = innerBuilder.createTensor(
+                "loop_iter",
+                DataType.INT64,
+                [],
+                "input",
+            ) as ConcreteValueNode;
             const axes = innerBuilder.createConstant(
                 "loop_axes",
                 makeTensorProto(DataType.INT64, [1], [0]),
@@ -658,7 +708,12 @@ export class DynamicProbeVerifier {
                 outerBuilder,
                 innerBuilder,
                 addCarry: (tag, _initialVal, elemTy, shape) =>
-                    innerBuilder.createTensor(`carry_${tag}`, elemTy, shape, "input") as TensorNode.Class,
+                    innerBuilder.createTensor(
+                        `carry_${tag}`,
+                        elemTy,
+                        shape,
+                        "input",
+                    ) as TensorNode.Class,
                 setNextState: () => {
                     // No-op in single-op probe harness
                 },
@@ -934,7 +989,10 @@ export class DynamicProbeVerifier {
             case "Pad":
                 inputs = [
                     makeInput("X", DataType.FLOAT, [2, 4]),
-                    builder.createConstant("pads", makeTensorProto(DataType.INT64, [4], [1, 1, 1, 1])),
+                    builder.createConstant(
+                        "pads",
+                        makeTensorProto(DataType.INT64, [4], [1, 1, 1, 1]),
+                    ),
                     builder.createConstant("val", makeTensorProto(DataType.FLOAT, [], [0])),
                 ];
                 attrs = { mode: "constant" };
@@ -978,8 +1036,14 @@ export class DynamicProbeVerifier {
                 if (recipeName === "LowerQuantizeLinearExtended") {
                     inputs = [
                         makeInput("X", DataType.FLOAT, [2, 6]),
-                        builder.createConstant("scale", makeTensorProto(DataType.FLOAT, [2, 3], [0.5, 1, 2, 0.5, 1, 2])),
-                        builder.createConstant("zp", makeTensorProto(DataType.INT8, [2, 3], [0, 0, 0, 0, 0, 0])),
+                        builder.createConstant(
+                            "scale",
+                            makeTensorProto(DataType.FLOAT, [2, 3], [0.5, 1, 2, 0.5, 1, 2]),
+                        ),
+                        builder.createConstant(
+                            "zp",
+                            makeTensorProto(DataType.INT8, [2, 3], [0, 0, 0, 0, 0, 0]),
+                        ),
                     ];
                     attrs = { axis: 1, block_size: 2 };
                     outShape = [2, 6];
@@ -997,8 +1061,14 @@ export class DynamicProbeVerifier {
                 if (recipeName === "LowerDequantizeLinearBlocked") {
                     inputs = [
                         makeInput("X", DataType.INT8, [2, 6]),
-                        builder.createConstant("scale", makeTensorProto(DataType.FLOAT, [2, 3], [0.5, 1, 2, 0.5, 1, 2])),
-                        builder.createConstant("zp", makeTensorProto(DataType.INT8, [2, 3], [0, 0, 0, 0, 0, 0])),
+                        builder.createConstant(
+                            "scale",
+                            makeTensorProto(DataType.FLOAT, [2, 3], [0.5, 1, 2, 0.5, 1, 2]),
+                        ),
+                        builder.createConstant(
+                            "zp",
+                            makeTensorProto(DataType.INT8, [2, 3], [0, 0, 0, 0, 0, 0]),
+                        ),
                     ];
                     attrs = { axis: 1, block_size: 2 };
                     outShape = [2, 6];
@@ -1156,8 +1226,12 @@ export class DynamicProbeVerifier {
                 const bb = new GraphBuilder(body, "scan_body");
                 const stIn = bb.createTensor("s_in", DataType.FLOAT, [2, 4], "input");
                 const xIn = bb.createTensor("x_in", DataType.FLOAT, [2, 4], "input");
-                const [stOut] = bb.createOp("Add", [stIn, xIn], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
-                const [yOut] = bb.createOp("Identity", [stOut], {}, [{ type: DataType.FLOAT, shape: [2, 4] }]);
+                const [stOut] = bb.createOp("Add", [stIn, xIn], {}, [
+                    { type: DataType.FLOAT, shape: [2, 4] },
+                ]);
+                const [yOut] = bb.createOp("Identity", [stOut], {}, [
+                    { type: DataType.FLOAT, shape: [2, 4] },
+                ]);
                 (stOut as TensorNode.Class).setType("output");
                 (yOut as TensorNode.Class).setType("output");
                 regions = [body];
@@ -1208,7 +1282,10 @@ export class DynamicProbeVerifier {
                 inputs = [
                     makeInput("X", DataType.FLOAT, [1, 2, 4, 4]),
                     builder.createConstant("roi", makeTensorProto(DataType.FLOAT, [0], [])),
-                    builder.createConstant("scales", makeTensorProto(DataType.FLOAT, [4], [1, 1, 2, 2])),
+                    builder.createConstant(
+                        "scales",
+                        makeTensorProto(DataType.FLOAT, [4], [1, 1, 2, 2]),
+                    ),
                 ];
                 attrs =
                     recipeName === "LowerResizeCubic"
@@ -1232,9 +1309,15 @@ export class DynamicProbeVerifier {
                     ];
                     attrs = { keepdims: 1, noop_with_empty_axes: 1 };
                     outShape = [4, 8];
-                    break;
+                } else {
+                    inputs = [
+                        makeInput("X", DataType.FLOAT, [4, 8]),
+                        builder.createConstant("axes", makeTensorProto(DataType.INT64, [1], [1])),
+                    ];
+                    attrs = { keepdims: 1 };
+                    outShape = [4, 1];
                 }
-            // fall through
+                break;
             case "ReduceMean":
             case "ReduceMax":
             case "ReduceMin":
@@ -1285,11 +1368,15 @@ export class DynamicProbeVerifier {
                 const dt = isBool ? DataType.BOOL : DataType.FLOAT;
                 if (
                     opType === "Div" &&
-                    (recipeName === "LowerDivByConstant" || recipeName === "LowerDivByExactPowerOfTwo")
+                    (recipeName === "LowerDivByConstant" ||
+                        recipeName === "LowerDivByExactPowerOfTwo")
                 ) {
                     inputs = [
                         makeInput("A", DataType.FLOAT, [4, 4]),
-                        builder.createConstant("B_const", makeTensorProto(DataType.FLOAT, [], [2.0])),
+                        builder.createConstant(
+                            "B_const",
+                            makeTensorProto(DataType.FLOAT, [], [2.0]),
+                        ),
                     ];
                 } else if (opType === "Pow" && recipeName === "LowerPowSmallInt") {
                     inputs = [
@@ -1297,10 +1384,7 @@ export class DynamicProbeVerifier {
                         builder.createConstant("B_exp", makeTensorProto(DataType.FLOAT, [], [2.0])),
                     ];
                 } else {
-                    inputs = [
-                        makeInput("A", dt, [4, 4]),
-                        makeInput("B", dt, [4, 4]),
-                    ];
+                    inputs = [makeInput("A", dt, [4, 4]), makeInput("B", dt, [4, 4])];
                 }
                 if (recipeName === "LowerVariadicMin" || recipeName === "LowerVariadicMax") {
                     inputs.push(makeInput("C", dt, [4, 4]));
@@ -1393,8 +1477,10 @@ export class DynamicProbeVerifier {
         }
 
         if (regions !== undefined) {
-            const scanOp = builder
-                .addNode("target_op", new OperationNode.Builder(opType, inputs, attrs, regions));
+            const scanOp = builder.addNode(
+                "target_op",
+                new OperationNode.Builder(opType, inputs, attrs, regions),
+            );
             for (const inp of inputs) {
                 builder.addEdge(inp, scanOp, inp.literalType, inp.shape);
             }
@@ -1539,9 +1625,7 @@ export class DynamicProbeVerifier {
         }
 
         const isIndexingOp =
-            loopDepth > 0 &&
-            INDEXING_ARITH_OPS.has(op.type) &&
-            (hasIntOutput || isIndexingBool);
+            loopDepth > 0 && INDEXING_ARITH_OPS.has(op.type) && (hasIntOutput || isIndexingBool);
 
         if (shape !== undefined) {
             return {

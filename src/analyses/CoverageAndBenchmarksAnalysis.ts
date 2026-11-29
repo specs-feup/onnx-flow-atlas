@@ -58,7 +58,9 @@ export const CoverageAnalysis: AnalysisModule = {
         );
 
         if (ctx.renderSvgs) {
-            console.log(`[Coverage] Rendering global atlas and emergent abstraction hierarchy SVGs...`);
+            console.log(
+                `[Coverage] Rendering global atlas and emergent abstraction hierarchy SVGs...`,
+            );
             await renderDotAndSvg(
                 path.join(ctx.outDir, "01_cgra_full_atlas"),
                 DotFormatter.toDot(cgraReport, { includeLoopLowering: true }),
@@ -106,6 +108,7 @@ export const BenchmarksAnalysis: AnalysisModule = {
             return ops.filter((o) => allow.has(o));
         };
 
+        const hasOpsFilter = ctx.opsFilter !== undefined && ctx.opsFilter.length > 0;
         const cgraOps = filterOps(
             Array.from(ctx.cgraReport!.operators.values())
                 .filter((o) => o.atlasDetail !== undefined && !o.isNativePrimitive)
@@ -120,7 +123,9 @@ export const BenchmarksAnalysis: AnalysisModule = {
             fusedBenchmarks: verifier.measureFusedBenchmarks(cgraOps, cgraProfile, {
                 skipHeavyUnfused: ctx.fast,
             }),
-            scenarioBenchmarks: verifier.measureScenarioBenchmarks(cgraProfile),
+            ...(hasOpsFilter
+                ? {}
+                : { scenarioBenchmarks: verifier.measureScenarioBenchmarks(cgraProfile) }),
         };
         fs.mkdirSync(ctx.outDir, { recursive: true });
         fs.writeFileSync(
@@ -143,7 +148,9 @@ export const BenchmarksAnalysis: AnalysisModule = {
             fusedBenchmarks: verifier.measureFusedBenchmarks(dspOps, dspProfile, {
                 skipHeavyUnfused: ctx.fast,
             }),
-            scenarioBenchmarks: verifier.measureScenarioBenchmarks(dspProfile),
+            ...(hasOpsFilter
+                ? {}
+                : { scenarioBenchmarks: verifier.measureScenarioBenchmarks(dspProfile) }),
         };
         fs.writeFileSync(
             path.join(ctx.outDir, "03_vector_dsp_report.md"),
@@ -268,11 +275,14 @@ export const TreesAnalysis: AnalysisModule = {
             const opInfo = cgraReport.operators.get(op)!;
             if (opInfo.atlasDetail) {
                 const irSection: string[] = [];
-                if (beforeSvgRel && (dspSvgRel || cgraSvgRel)) {
+                if (
+                    beforeSvgRel !== undefined &&
+                    (dspSvgRel !== undefined || cgraSvgRel !== undefined)
+                ) {
                     irSection.push(
                         ``,
                         `## Isolated ONNX IR (Before vs. After)`,
-                        `| Before | After (${dspSvgRel ? "vector-dsp" : "scalar-cgra"}) |`,
+                        `| Before | After (${dspSvgRel !== undefined ? "vector-dsp" : "scalar-cgra"}) |`,
                         `| :---: | :---: |`,
                         `| ![Before ${op}](${beforeSvgRel}) | ![After ${op}](${dspSvgRel ?? cgraSvgRel}) |`,
                     );

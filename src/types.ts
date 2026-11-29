@@ -61,11 +61,11 @@ export interface AnalyzedRecipe {
 }
 
 export type OpCoverageStatus =
-    | "native-primitive"       // Directly supported by target hardware
-    | "fully-lowerable-exact"  // Can be transitively lowered purely to native primitives (exact)
+    | "native-primitive" // Directly supported by target hardware
+    | "fully-lowerable-exact" // Can be transitively lowered purely to native primitives (exact)
     | "fully-lowerable-approx" // Can be transitively lowered to native primitives (uses >=1 approximation)
-    | "partial-or-blocked"     // Has a recipe, but its transitive outputs hit a dead-end gap op
-    | "unhandled-gap";         // Not native and has no recipe at all
+    | "partial-or-blocked" // Has a recipe, but its transitive outputs hit a dead-end gap op
+    | "unhandled-gap"; // Not native and has no recipe at all
 
 export interface DirectDecompositionDetail {
     readonly recipeName: string;
@@ -88,7 +88,7 @@ export interface RankBreakdown {
     readonly "0D": number;
     readonly "1D": number;
     readonly "2D": number;
-    readonly "ND": number;
+    readonly ND: number;
     readonly unknown: number;
 }
 
@@ -191,10 +191,7 @@ export interface FusedLoweringMetrics {
     readonly error?: string;
 }
 
-export type ApproximationClass =
-    | "rational-div"
-    | "algebraic-sqrt"
-    | "transcendental";
+export type ApproximationClass = "rational-div" | "algebraic-sqrt" | "transcendental";
 
 export interface ApproximationRootEntry {
     readonly rootOp: string;

@@ -74,7 +74,9 @@ export class MarkdownReporter {
         );
 
         if (activeGaps.length === 0) {
-            lines.push(`> All operators emitted by existing recipes are fully covered by \`${report.profile.name}\`!`);
+            lines.push(
+                `> All operators emitted by existing recipes are fully covered by \`${report.profile.name}\`!`,
+            );
         } else {
             lines.push(
                 `| Priority | Missing Operator | Category | Transitive Ops Blocked | Directly Emitted By Recipes |`,
@@ -144,7 +146,10 @@ export class MarkdownReporter {
             const opPreview =
                 stratum.operators.length <= 12
                     ? stratum.operators.map((o) => `\`${o}\``).join(", ")
-                    : `${stratum.operators.slice(0, 10).map((o) => `\`${o}\``).join(", ")} *(+${stratum.operators.length - 10} more)*`;
+                    : `${stratum.operators
+                          .slice(0, 10)
+                          .map((o) => `\`${o}\``)
+                          .join(", ")} *(+${stratum.operators.length - 10} more)*`;
             lines.push(
                 `| **L${stratum.level}** | ${stratum.operators.length} | ${stratum.signature} | ${phaseCell} | ${stratum.controlFlowBoundaryCount} | ${stratum.avgFanIn.toFixed(1)} | ${opPreview} |`,
             );
@@ -192,7 +197,11 @@ export class MarkdownReporter {
         );
 
         for (const op of ops.sort((a, b) => a.opType.localeCompare(b.opType))) {
-            if (op.directRecipes.length === 0 && op.producedByRecipes.length === 0 && !op.isNativePrimitive) {
+            if (
+                op.directRecipes.length === 0 &&
+                op.producedByRecipes.length === 0 &&
+                !op.isNativePrimitive
+            ) {
                 continue;
             }
             const recipeBadges =
@@ -356,7 +365,9 @@ export class MarkdownReporter {
             );
             for (const bm of report.scenarioBenchmarks) {
                 if (!bm.succeeded) {
-                    lines.push(`| \`${bm.opType}\` | FAIL (${bm.error}) | — | — | — | — | — | — | — |`);
+                    lines.push(
+                        `| \`${bm.opType}\` | FAIL (${bm.error}) | — | — | — | — | — | — | — |`,
+                    );
                 } else {
                     const leaksStr =
                         bm.unloweredNonNativeOps.length > 0
@@ -392,18 +403,23 @@ export class MarkdownReporter {
                 `| :--- | :--- | :--- | :---: | :---: | :--- | :--- |`,
             );
             for (const entry of report.approximationHotspots) {
-                const recipesStr =
-                    entry.rootRecipes.map((r) => `\`${r}\``).join(", ") || "—";
+                const recipesStr = entry.rootRecipes.map((r) => `\`${r}\``).join(", ") || "—";
                 const soleSample =
                     entry.soleBlockerOps.length > 0
-                        ? entry.soleBlockerOps.slice(0, 6).map((o) => `\`${o}\``).join(", ") +
+                        ? entry.soleBlockerOps
+                              .slice(0, 6)
+                              .map((o) => `\`${o}\``)
+                              .join(", ") +
                           (entry.soleBlockerOps.length > 6
                               ? ` (+${entry.soleBlockerOps.length - 6} more)`
                               : "")
                         : "—";
                 const depSample =
                     entry.sampleDependentOps.length > 0
-                        ? entry.sampleDependentOps.slice(0, 5).map((o) => `\`${o}\``).join(", ")
+                        ? entry.sampleDependentOps
+                              .slice(0, 5)
+                              .map((o) => `\`${o}\``)
+                              .join(", ")
                         : "—";
                 lines.push(
                     `| \`${entry.rootOp}\` | \`${entry.approxClass}\` | ${recipesStr} | ${entry.transitiveDependentCount} | **${entry.soleBlockerOps.length}** | ${soleSample} | ${depSample} |`,
@@ -426,7 +442,10 @@ export class MarkdownReporter {
         // Section 8: Unimplemented Standard ONNX Operators
         const summary = report.unimplementedSummary;
         if (summary.unimplementedCount > 0) {
-            const ratioPercent = ((summary.unimplementedCount / summary.totalStandardOps) * 100).toFixed(1);
+            const ratioPercent = (
+                (summary.unimplementedCount / summary.totalStandardOps) *
+                100
+            ).toFixed(1);
             lines.push(
                 `## 8. Unimplemented Standard ONNX Operators`,
                 `**${summary.unimplementedCount} out of ${summary.totalStandardOps}** standard ONNX specification operators (**${ratioPercent}%**) currently have **zero decomposition recipes** and are not marked as native primitives in \`${report.profile.name}\`.`,
@@ -448,13 +467,14 @@ export class MarkdownReporter {
     public static renderOperatorDetail(detail: PerOperatorAtlasEntry): string[] {
         const lines: string[] = [
             `<a id="op-${detail.opType.toLowerCase()}"></a>`,
-            `### \`${detail.opType}\`${detail.category ? ` *(${detail.category})*` : ""} — ${this.formatReadinessBadge(detail.scalarReadiness)}`,
+            `### \`${detail.opType}\`${detail.category !== undefined && detail.category.length > 0 ? ` *(${detail.category})*` : ""} — ${this.formatReadinessBadge(detail.scalarReadiness)}`,
             ``,
             `**Direct Decompositions (${detail.directDecompositions.length})**`,
         ];
 
         detail.directDecompositions.forEach((d, idx) => {
-            const phaseLabel = d.phase === "canonicalization" ? "Canonicalization" : "Loop Lowering";
+            const phaseLabel =
+                d.phase === "canonicalization" ? "Canonicalization" : "Loop Lowering";
             const precLabel = d.precision === "approximation" ? "≈Approx" : "Exact";
             const tagsPart =
                 d.tags.length > 0 ? ` · Tags: ${d.tags.map((t) => `\`${t}\``).join(", ")}` : "";
@@ -500,8 +520,8 @@ export class MarkdownReporter {
             const statusTag = set.reachesFullScalar
                 ? "100% Scalar Ready"
                 : set.blockingGaps.length > 0
-                    ? `Blocked by: ${set.blockingGaps.map((g) => `\`${g}\``).join(", ")}`
-                    : `Residual Non-Scalar Compute`;
+                  ? `Blocked by: ${set.blockingGaps.map((g) => `\`${g}\``).join(", ")}`
+                  : `Residual Non-Scalar Compute`;
 
             const r = set.computeByRank;
             const rankSummary = `0D: ${r["0D"]} | 1D: ${r["1D"]} | 2D: ${r["2D"]} | ND: ${r["ND"]}${r.unknown > 0 ? ` | ?: ${r.unknown}` : ""}`;
@@ -509,9 +529,7 @@ export class MarkdownReporter {
             lines.push(
                 `- **${set.id}** (${set.precision === "approximation" ? "≈Approx" : "Exact"} · **${statusTag}** · Scalar Compute: **${scalarPct}%** [${rankSummary}])`,
             );
-            lines.push(
-                `  - *Recipes:* ${set.recipeChain.map((rc) => `\`${rc}\``).join(" → ")}`,
-            );
+            lines.push(`  - *Recipes:* ${set.recipeChain.map((rc) => `\`${rc}\``).join(" → ")}`);
 
             const scalarCompute = set.ops.filter((e) => e.role === "compute" && e.rank === "0D");
             const tensorCompute = set.ops.filter((e) => e.role === "compute" && e.rank !== "0D");

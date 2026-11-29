@@ -10,11 +10,7 @@ import type {
     ScalarReadinessStatus,
 } from "../types.js";
 import type { ExperimentResult } from "../showcase/ExperimentRunner.js";
-import type {
-    AnalysisContext,
-    LineageWebData,
-    WalkthroughWebEntry,
-} from "../analyses/types.js";
+import type { AnalysisContext, LineageWebData, WalkthroughWebEntry } from "../analyses/types.js";
 
 export interface ProfileWebKpis {
     readonly totalOps: number;
@@ -125,7 +121,7 @@ export interface AtlasWebBundle {
 }
 
 function normalizeFromShowcasesDir(relPath: string | undefined): string | undefined {
-    if (!relPath) return undefined;
+    if (relPath === undefined || relPath.length === 0) return undefined;
     if (relPath.startsWith("../")) return relPath.slice(3);
     if (relPath.startsWith("showcases/")) return relPath;
     return `showcases/${relPath}`;
@@ -216,7 +212,10 @@ function serializeProfile(
     };
 
     const operators: OperatorWebEntry[] = ops
-        .filter((o) => o.directRecipes.length > 0 || o.producedByRecipes.length > 0 || o.isNativePrimitive)
+        .filter(
+            (o) =>
+                o.directRecipes.length > 0 || o.producedByRecipes.length > 0 || o.isNativePrimitive,
+        )
         .sort((a, b) => a.opType.localeCompare(b.opType))
         .map((o) => {
             const beforeRel = `models/operators/${o.opType}/before.onnx`;
@@ -250,7 +249,9 @@ function serializeProfile(
                 isNativePrimitive: o.isNativePrimitive,
                 level: o.hierarchyMetrics?.level ?? -1,
                 maxLoweringDepth: o.maxLoweringDepth,
-                ...(o.bestShapeSupport !== undefined ? { bestShapeSupport: o.bestShapeSupport } : {}),
+                ...(o.bestShapeSupport !== undefined
+                    ? { bestShapeSupport: o.bestShapeSupport }
+                    : {}),
                 ...(o.atlasDetail !== undefined
                     ? {
                           scalarReadiness: o.atlasDetail.scalarReadiness,
@@ -389,7 +390,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
 
     // Copy static web UI files into <outDir>/ so the folder works directly on GitHub Pages
     const webDir = resolveWebAssetsDir();
-    if (webDir) {
+    if (webDir !== undefined && webDir.length > 0) {
         for (const asset of ["index.html", "styles.css", "app.js"]) {
             const src = path.join(webDir, asset);
             if (fs.existsSync(src)) {

@@ -6,7 +6,7 @@ import {
     getRecipeMetadata,
     type BaseRecipe,
     type OpSchema,
-    RecipeShapeSupport,
+    type RecipeShapeSupport,
 } from "@specs-feup/onnx-flow";
 import type {
     AbstractionLevelSummary,
@@ -46,12 +46,22 @@ const MAX_TERMINAL_SETS = 12;
 const CONTROL_OPS = new Set(["Loop", "If", "Scan"]);
 
 const MEMORY_OPS = new Set([
-    "Gather", "ScatterElements", "ScatterND", "GatherND", "GatherElements",
+    "Gather",
+    "ScatterElements",
+    "ScatterND",
+    "GatherND",
+    "GatherElements",
 ]);
 
 const VIEW_OPS = new Set([
-    "Reshape", "Squeeze", "Unsqueeze", "Identity",
-    "Constant", "ConstantOfShape", "Shape", "Size",
+    "Reshape",
+    "Squeeze",
+    "Unsqueeze",
+    "Identity",
+    "Constant",
+    "ConstantOfShape",
+    "Shape",
+    "Size",
 ]);
 
 /** Ops in OpCategory.Reduction that are explicitly excluded by LowerReduction / LowerDynamicReduction */
@@ -78,9 +88,7 @@ export class RecipeGraphAnalyzer {
     private getRegisteredSchemaNames(): string[] {
         const rawSchemas = Reflect.get(OpRegistry.getInstance(), "schemas");
         if (rawSchemas instanceof Map) {
-            return Array.from(rawSchemas.keys()).filter(
-                (k): k is string => typeof k === "string",
-            );
+            return Array.from(rawSchemas.keys()).filter((k): k is string => typeof k === "string");
         }
         return [];
     }
@@ -97,20 +105,102 @@ export class RecipeGraphAnalyzer {
             schemaKeys.length > 0
                 ? schemaKeys
                 : [
-                      "Add", "Sub", "Mul", "Div", "Mod", "Pow", "Abs", "Neg", "Sign", "Exp", "Log", "Sqrt",
-                      "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Sinh", "Cosh", "Tanh", "Asinh", "Acosh", "Atanh",
-                      "Erf", "Ceil", "Floor", "Round", "Clip", "Relu", "LeakyRelu", "Elu", "Celu", "Selu",
-                      "Sigmoid", "HardSigmoid", "Softplus", "Softsign", "Mish", "Softmax",
-                      "And", "Or", "Xor", "Not", "Equal", "Greater", "GreaterOrEqual", "Less", "LessOrEqual",
-                      "Max", "Min", "Where", "IsNaN", "IsInf",
-                      "ReduceSum", "ReduceMean", "ReduceMax", "ReduceMin", "ReduceProd", "ReduceL1", "ReduceL2",
-                      "ReduceLogSum", "ReduceLogSumExp", "ReduceSumSquare",
-                      "MatMul", "Gemm", "Conv", "AveragePool", "MaxPool",
-                      "BatchNormalization", "LayerNormalization", "InstanceNormalization", "GroupNormalization",
-                      "QuantizeLinear", "DequantizeLinear",
-                      "Reshape", "Transpose", "Squeeze", "Unsqueeze", "Concat", "Split", "Slice", "Pad", "Expand",
-                      "Gather", "ScatterElements", "Range", "Shape", "Size", "Cast", "Identity",
-                      "Constant", "ConstantOfShape", "Loop", "If", "Scan",
+                      "Add",
+                      "Sub",
+                      "Mul",
+                      "Div",
+                      "Mod",
+                      "Pow",
+                      "Abs",
+                      "Neg",
+                      "Sign",
+                      "Exp",
+                      "Log",
+                      "Sqrt",
+                      "Sin",
+                      "Cos",
+                      "Tan",
+                      "Asin",
+                      "Acos",
+                      "Atan",
+                      "Sinh",
+                      "Cosh",
+                      "Tanh",
+                      "Asinh",
+                      "Acosh",
+                      "Atanh",
+                      "Erf",
+                      "Ceil",
+                      "Floor",
+                      "Round",
+                      "Clip",
+                      "Relu",
+                      "LeakyRelu",
+                      "Elu",
+                      "Celu",
+                      "Selu",
+                      "Sigmoid",
+                      "HardSigmoid",
+                      "Softplus",
+                      "Softsign",
+                      "Mish",
+                      "Softmax",
+                      "And",
+                      "Or",
+                      "Xor",
+                      "Not",
+                      "Equal",
+                      "Greater",
+                      "GreaterOrEqual",
+                      "Less",
+                      "LessOrEqual",
+                      "Max",
+                      "Min",
+                      "Where",
+                      "IsNaN",
+                      "IsInf",
+                      "ReduceSum",
+                      "ReduceMean",
+                      "ReduceMax",
+                      "ReduceMin",
+                      "ReduceProd",
+                      "ReduceL1",
+                      "ReduceL2",
+                      "ReduceLogSum",
+                      "ReduceLogSumExp",
+                      "ReduceSumSquare",
+                      "MatMul",
+                      "Gemm",
+                      "Conv",
+                      "AveragePool",
+                      "MaxPool",
+                      "BatchNormalization",
+                      "LayerNormalization",
+                      "InstanceNormalization",
+                      "GroupNormalization",
+                      "QuantizeLinear",
+                      "DequantizeLinear",
+                      "Reshape",
+                      "Transpose",
+                      "Squeeze",
+                      "Unsqueeze",
+                      "Concat",
+                      "Split",
+                      "Slice",
+                      "Pad",
+                      "Expand",
+                      "Gather",
+                      "ScatterElements",
+                      "Range",
+                      "Shape",
+                      "Size",
+                      "Cast",
+                      "Identity",
+                      "Constant",
+                      "ConstantOfShape",
+                      "Loop",
+                      "If",
+                      "Scan",
                   ];
 
         for (const opName of opNames) {
@@ -132,7 +222,10 @@ export class RecipeGraphAnalyzer {
      * Instantiates and normalizes all recipes from ONNX-Flow's catalog.
      */
     public loadRecipes(): AnalyzedRecipe[] {
-        const instances: { recipe: BaseRecipe; explicitPhase: "canonicalization" | "loop-lowering" }[] = [];
+        const instances: {
+            recipe: BaseRecipe;
+            explicitPhase: "canonicalization" | "loop-lowering";
+        }[] = [];
 
         const canonRegistry: Record<string, new () => BaseRecipe> = Recipes.canonicalization;
         const loopRegistry: Record<string, new () => BaseRecipe> = Recipes.loopLowering;
@@ -146,7 +239,7 @@ export class RecipeGraphAnalyzer {
 
         const allCategories = new Set<string>(Object.values(OpCategory));
 
-        return instances.map(({ recipe, explicitPhase }) => {
+        return instances.map(({ recipe }) => {
             const meta = getRecipeMetadata(recipe);
             const rawTarget = meta.targetOp;
 
@@ -162,7 +255,7 @@ export class RecipeGraphAnalyzer {
                 name: meta.name,
                 rawTarget,
                 targetOps,
-                phase: meta.phase ?? explicitPhase,
+                phase: meta.phase,
                 precision: meta.precision,
                 priority: meta.priority,
                 shapeSupport: meta.shapeSupport,
@@ -197,7 +290,7 @@ export class RecipeGraphAnalyzer {
                 unimplementedCount++;
                 const schema = registry.get(opName, OPSET_VERSION);
                 const catName = schema?.category ?? "Uncategorized";
-                if (!byCategory[catName]) {
+                if (!(catName in byCategory)) {
                     byCategory[catName] = [];
                 }
                 byCategory[catName].push(opName);
@@ -218,7 +311,10 @@ export class RecipeGraphAnalyzer {
     /**
      * Runs the full static, transitive, cycle, and gap analysis for a given hardware profile.
      */
-    public analyze(profile: HardwareProfile, customRecipes?: AnalyzedRecipe[]): LibraryAnalysisReport {
+    public analyze(
+        profile: HardwareProfile,
+        customRecipes?: AnalyzedRecipe[],
+    ): LibraryAnalysisReport {
         const recipes = customRecipes ?? this.loadRecipes();
 
         // 1. Collect the universe of operators
@@ -270,11 +366,10 @@ export class RecipeGraphAnalyzer {
 
             const visitedOps = new Set<string>();
             const leafOps = new Set<string>();
-            let requiresApproximation = false;
-            let maxDepth = 0;
+            const dfsState = { requiresApproximation: false, maxDepth: 0 };
 
-            const dfs = (currentOp: string, depth: number, path: Set<string>) => {
-                maxDepth = Math.max(maxDepth, depth);
+            const dfs = (currentOp: string, depth: number, path: Set<string>): void => {
+                dfsState.maxDepth = Math.max(dfsState.maxDepth, depth);
 
                 // If the op is already a native hardware primitive, it doesn't NEED further decomposition
                 if (profile.nativePrimitives.has(currentOp)) {
@@ -295,7 +390,7 @@ export class RecipeGraphAnalyzer {
 
                 for (const rec of activeRecipes) {
                     if (rec.precision === "approximation") {
-                        requiresApproximation = true;
+                        dfsState.requiresApproximation = true;
                     }
                     for (const nextOp of rec.declaredProducedOps) {
                         // Track that `op` transitively depends on `nextOp`
@@ -336,22 +431,25 @@ export class RecipeGraphAnalyzer {
             } else if (direct.length === 0) {
                 status = "unhandled-gap";
             } else if (blockingLeafGaps.length === 0) {
-                status = requiresApproximation ? "fully-lowerable-approx" : "fully-lowerable-exact";
+                status = dfsState.requiresApproximation
+                    ? "fully-lowerable-approx"
+                    : "fully-lowerable-exact";
             } else {
                 status = "partial-or-blocked";
             }
 
+            const opCat = this.allSchemaOps.get(op)?.category;
             operators.set(op, {
                 opType: op,
-                category: this.allSchemaOps.get(op)?.category,
+                ...(opCat !== undefined ? { category: opCat } : {}),
                 isNativePrimitive: isNative,
                 directRecipes: direct,
                 producedByRecipes: Array.from(producedByMap.get(op) ?? []).sort(),
                 transitiveDependentCount: 0, // Populated in step 4
                 transitiveLeafOps,
                 blockingLeafGaps,
-                requiresApproximation,
-                maxLoweringDepth: maxDepth,
+                requiresApproximation: dfsState.requiresApproximation,
+                maxLoweringDepth: dfsState.maxDepth,
                 status,
             });
         }
@@ -483,17 +581,16 @@ export class RecipeGraphAnalyzer {
 
         for (const op of operators.values()) {
             if (!op.atlasDetail) continue;
-            if (op.status !== "fully-lowerable-approx" && !op.fastPathOnlyExact) continue;
+            if (op.status !== "fully-lowerable-approx" && op.fastPathOnlyExact !== true) continue;
+            if (op.atlasDetail.terminalSets.length === 0) continue;
             // Trace general-input fallback path (ignoring conditional constant fast-paths like exact power-of-2 Div)
             const fullSet =
                 op.atlasDetail.terminalSets.find(
                     (s) =>
-                        s.reachesFullScalar &&
-                        !s.recipeChain.some((rn) => isConditionalRecipe(rn)),
+                        s.reachesFullScalar && !s.recipeChain.some((rn) => isConditionalRecipe(rn)),
                 ) ??
                 op.atlasDetail.terminalSets.find((s) => s.reachesFullScalar) ??
                 op.atlasDetail.terminalSets[0];
-            if (!fullSet) continue;
 
             const approxRoots = new Map<string, string[]>();
             for (const recName of fullSet.recipeChain) {
@@ -631,14 +728,13 @@ export class RecipeGraphAnalyzer {
             return a.totalOps - b.totalOps;
         });
 
-        const best = sortedSets[0];
+        const hasBest = sortedSets.length > 0;
+        const best = hasBest ? sortedSets[0] : undefined;
         let scalarReadiness: ScalarReadinessStatus = "non-scalar-or-blocked";
-        if (best) {
+        if (best !== undefined) {
             if (best.reachesFullScalar) {
                 scalarReadiness =
-                    best.precision === "approximation"
-                        ? "full-scalar-approx"
-                        : "full-scalar-exact";
+                    best.precision === "approximation" ? "full-scalar-approx" : "full-scalar-exact";
             } else if (best.scalarComputeRatio === 1 && best.blockingGaps.length > 0) {
                 scalarReadiness = "scalar-blocked-non-native";
             } else if (best.blockingGaps.length === 0) {
@@ -651,15 +747,15 @@ export class RecipeGraphAnalyzer {
 
         return {
             opType: rootOp,
-            category,
+            ...(category !== undefined ? { category } : {}),
             directDecompositions,
             terminalSets: sortedSets.map((s, idx) => ({ ...s, id: `Set ${idx + 1}` })),
             truncatedTerminalSets: truncated,
             scalarReadiness,
-            bestScalarComputeRatio: best?.scalarComputeRatio ?? 0,
-            bestTerminalSetId: best ? "Set 1" : undefined,
-            bestBlockingGaps: best?.blockingGaps ?? [],
-            bestResidualNonScalar: best?.residualNonScalarCompute ?? [],
+            bestScalarComputeRatio: best !== undefined ? best.scalarComputeRatio : 0,
+            ...(best !== undefined ? { bestTerminalSetId: "Set 1" } : {}),
+            bestBlockingGaps: best !== undefined ? best.blockingGaps : [],
+            bestResidualNonScalar: best !== undefined ? best.residualNonScalarCompute : [],
         };
     }
 
@@ -667,7 +763,8 @@ export class RecipeGraphAnalyzer {
         opType: string,
         rec: AnalyzedRecipe,
     ): DirectDecompositionDetail {
-        const probe = rec.dynamicAuditsByOp?.[opType] ??
+        const probe =
+            rec.dynamicAuditsByOp?.[opType] ??
             (rec.dynamicAudit?.testedOp === opType ? rec.dynamicAudit : undefined);
 
         let emittedNodes: OpQuantityEntry[];
@@ -697,18 +794,17 @@ export class RecipeGraphAnalyzer {
                 }
 
                 const isLoopBodyScalar =
-                    rec.phase === "loop-lowering" &&
-                    (role === "compute" || role === "indexing");
+                    rec.phase === "loop-lowering" && (role === "compute" || role === "indexing");
 
                 return {
                     opType: prodOp,
                     rank: isLoopBodyScalar
                         ? "0D"
                         : CONTROL_OPS.has(prodOp) || prodOp === "Size"
-                            ? "0D"
-                            : prodOp === "Shape"
-                                ? "1D"
-                                : "unknown",
+                          ? "0D"
+                          : prodOp === "Shape"
+                            ? "1D"
+                            : "unknown",
                     role,
                     count: 1,
                     inLoop: isLoopBodyScalar,
@@ -735,7 +831,7 @@ export class RecipeGraphAnalyzer {
             exposesControlFlow: rec.exposesControlFlow,
             exposesDataAccess: rec.exposesDataAccess,
             provenance,
-            probeInputSummary,
+            ...(probeInputSummary !== undefined ? { probeInputSummary } : {}),
             emittedNodes,
             totalNodes,
             scalarComputeCount,
@@ -755,7 +851,11 @@ export class RecipeGraphAnalyzer {
         }
 
         let truncated = false;
-        const mergeInto = (target: Map<string, OpQuantityEntry>, entry: OpQuantityEntry, multiplier = 1) => {
+        const mergeInto = (
+            target: Map<string, OpQuantityEntry>,
+            entry: OpQuantityEntry,
+            multiplier = 1,
+        ) => {
             const key = `${entry.opType}|${entry.rank}|${entry.role}|${entry.inLoop}`;
             const prev = target.get(key);
             if (prev) {
@@ -774,11 +874,12 @@ export class RecipeGraphAnalyzer {
 
         const signatureOf = (m: RawMultiset): string => {
             const parts = Array.from(m.entries.values())
-                .sort((a, b) =>
-                    a.opType.localeCompare(b.opType) ||
-                    a.rank.localeCompare(b.rank) ||
-                    a.role.localeCompare(b.role) ||
-                    Number(a.inLoop) - Number(b.inLoop),
+                .sort(
+                    (a, b) =>
+                        a.opType.localeCompare(b.opType) ||
+                        a.rank.localeCompare(b.rank) ||
+                        a.role.localeCompare(b.role) ||
+                        Number(a.inLoop) - Number(b.inLoop),
                 )
                 .map((e) => `${e.opType}:${e.rank}:${e.role}:${e.inLoop ? 1 : 0}=${e.count}`);
             return `${m.approx ? "A" : "E"}|${parts.join(",")}`;
@@ -901,7 +1002,11 @@ export class RecipeGraphAnalyzer {
                                           rank: "0D",
                                           inLoop: true,
                                       });
-                                      return { entries: m, recipes: new Set<string>(), approx: false };
+                                      return {
+                                          entries: m,
+                                          recipes: new Set<string>(),
+                                          approx: false,
+                                      };
                                   })(),
                               ]
                             : expandNode(
@@ -953,17 +1058,18 @@ export class RecipeGraphAnalyzer {
         const rawSets = expandNode(rootOp, "ND", "compute", false, false, new Set(), true);
 
         const sets: ReachableTerminalSet[] = rawSets.map((raw, idx) => {
-            const ops = Array.from(raw.entries.values()).sort((a, b) =>
-                a.role.localeCompare(b.role) ||
-                a.opType.localeCompare(b.opType) ||
-                a.rank.localeCompare(b.rank),
+            const ops = Array.from(raw.entries.values()).sort(
+                (a, b) =>
+                    a.role.localeCompare(b.role) ||
+                    a.opType.localeCompare(b.opType) ||
+                    a.rank.localeCompare(b.rank),
             );
 
             const computeByRank: Record<TensorRankBucket, number> = {
                 "0D": 0,
                 "1D": 0,
                 "2D": 0,
-                "ND": 0,
+                ND: 0,
                 unknown: 0,
             };
 
@@ -1001,12 +1107,10 @@ export class RecipeGraphAnalyzer {
                 computeByRank["ND"] +
                 computeByRank.unknown;
             const totalCompute = scalarComputeCount + nonScalarComputeCount;
-            const scalarComputeRatio =
-                totalCompute === 0 ? 1 : scalarComputeCount / totalCompute;
+            const scalarComputeRatio = totalCompute === 0 ? 1 : scalarComputeCount / totalCompute;
 
             const blockingGaps = Array.from(blockingSet).sort();
-            const reachesFullScalar =
-                nonScalarComputeCount === 0 && blockingGaps.length === 0;
+            const reachesFullScalar = nonScalarComputeCount === 0 && blockingGaps.length === 0;
 
             return {
                 id: `Set ${idx + 1}`,
@@ -1118,12 +1222,13 @@ export class RecipeGraphAnalyzer {
             if (lowlink.get(v) === indices.get(v)) {
                 const sccId = sccs.length;
                 const members: string[] = [];
-                while (true) {
+                let popping = true;
+                while (popping) {
                     const w = stack.pop()!;
                     onStack.delete(w);
                     sccIdByOp.set(w, sccId);
                     members.push(w);
-                    if (w === v) break;
+                    if (w === v) popping = false;
                 }
                 sccs.push(members.sort());
             }
@@ -1248,7 +1353,7 @@ export class RecipeGraphAnalyzer {
                 level,
                 minLevel,
                 maxLevel: maxRecLevel,
-                primaryRecipe: primary?.name,
+                ...(primary !== undefined ? { primaryRecipe: primary.name } : {}),
                 sccId,
                 directFanIn,
                 transitiveFanIn,
@@ -1332,8 +1437,7 @@ export class RecipeGraphAnalyzer {
                     controlFlowBoundaryCount > 0
                         ? ` · ${controlFlowBoundaryCount} Loop-Boundary`
                         : "";
-                const approxPart =
-                    approximationCount > 0 ? ` · ${approximationCount} Approx` : "";
+                const approxPart = approximationCount > 0 ? ` · ${approximationCount} Approx` : "";
                 signature = `${topCats} · ${phasePart}${cfPart}${approxPart}`;
             }
 
@@ -1359,14 +1463,16 @@ export class RecipeGraphAnalyzer {
             })
             .map((op) => {
                 const m = metricsByOp.get(op)!;
+                const cat = this.formatCategory(this.allSchemaOps.get(op)?.category);
+                const primaryPhase = primaryRecipeByOp.get(op)?.phase;
                 return {
                     opType: op,
                     level: m.level,
-                    category: this.formatCategory(this.allSchemaOps.get(op)?.category),
+                    ...(cat !== undefined ? { category: cat } : {}),
                     directFanIn: m.directFanIn,
                     transitiveFanIn: m.transitiveFanIn,
                     directFanOut: m.directFanOut,
-                    primaryPhase: primaryRecipeByOp.get(op)?.phase,
+                    ...(primaryPhase !== undefined ? { primaryPhase } : {}),
                 };
             })
             .sort(
@@ -1378,7 +1484,10 @@ export class RecipeGraphAnalyzer {
             .slice(0, 15);
 
         // 8. Compute Inter-Level Transition Matrix
-        const transMap = new Map<string, { fromLevel: number; toLevel: number; ops: Set<string>; count: number }>();
+        const transMap = new Map<
+            string,
+            { fromLevel: number; toLevel: number; ops: Set<string>; count: number }
+        >();
         let totalTransitions = 0;
         let progressiveTransitions = 0;
 

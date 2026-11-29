@@ -19,11 +19,13 @@ export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise
             default: "scalar-cgra",
         })
         .option("op", {
-            describe: "Focus DOT graph on a single root operator's transitive lowering tree (e.g., Softmax, LayerNormalization)",
+            describe:
+                "Focus DOT graph on a single root operator's transitive lowering tree (e.g., Softmax, LayerNormalization)",
             type: "string",
         })
         .option("noLoopLowering", {
-            describe: "Exclude loop-lowering recipes from the DOT visualization (show only algebraic canonicalization)",
+            describe:
+                "Exclude loop-lowering recipes from the DOT visualization (show only algebraic canonicalization)",
             type: "boolean",
             default: false,
         })
@@ -64,25 +66,27 @@ export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise
     const report = analyzer.analyze(profile, recipes);
     const mdContent = MarkdownReporter.generateReport(report);
 
-    if (argv.report) {
+    if (argv.report !== undefined && argv.report.length > 0) {
         fs.writeFileSync(argv.report, mdContent, "utf8");
         console.log(`Markdown analysis report written to ${argv.report}`);
     } else {
         console.log(mdContent);
     }
 
-    if (argv.dot || argv.svg) {
+    const hasDot = argv.dot !== undefined && argv.dot.length > 0;
+    const hasSvg = argv.svg !== undefined && argv.svg.length > 0;
+    if (hasDot || hasSvg) {
         const dotContent = DotFormatter.toDot(report, {
-            rootOp: argv.op,
+            ...(argv.op !== undefined && argv.op.length > 0 ? { rootOp: argv.op } : {}),
             includeLoopLowering: !argv.noLoopLowering,
         });
 
-        if (argv.dot) {
+        if (hasDot && argv.dot !== undefined) {
             fs.writeFileSync(argv.dot, dotContent, "utf8");
             console.log(`DOT graph written to ${argv.dot}`);
         }
 
-        if (argv.svg) {
+        if (hasSvg && argv.svg !== undefined) {
             const svgContent = await graphviz.layout(dotContent, "svg", "dot");
             fs.writeFileSync(argv.svg, svgContent, "utf8");
             console.log(`SVG diagram rendered to ${argv.svg}`);
@@ -90,7 +94,12 @@ export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise
     }
 }
 
-runCli().catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+const entryArg = process.argv.length > 1 ? process.argv[1] : "";
+const isDirectIndexRun = entryArg.endsWith("index.js") || entryArg.endsWith("index.ts");
+
+if (isDirectIndexRun) {
+    runCli().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
+}

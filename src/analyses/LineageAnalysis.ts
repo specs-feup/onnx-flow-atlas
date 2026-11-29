@@ -325,9 +325,15 @@ export const LineageAnalysis: AnalysisModule = {
             ``,
             `| Subgraph | Ops | Op Types | Netron Artifact |`,
             `| :--- | :---: | :--- | :---: |`,
-            `| **Original** | ${origMetrics.totalOps} | ${Object.keys(origMetrics.opCountsByType).map((k) => `\`${k}\``).join(", ")} | — |`,
-            `| **Head** | ${headMetrics.totalOps} | ${Object.keys(headMetrics.opCountsByType).map((k) => `\`${k}\``).join(", ")} | ${headOnnxRel ? `[cnn_head.onnx](${headOnnxRel})` : "—"} |`,
-            `| **Tail** | ${tailMetrics.totalOps} | ${Object.keys(tailMetrics.opCountsByType).map((k) => `\`${k}\``).join(", ")} | ${tailOnnxRel ? `[cnn_tail.onnx](${tailOnnxRel})` : "—"} |`,
+            `| **Original** | ${origMetrics.totalOps} | ${Object.keys(origMetrics.opCountsByType)
+                .map((k) => `\`${k}\``)
+                .join(", ")} | — |`,
+            `| **Head** | ${headMetrics.totalOps} | ${Object.keys(headMetrics.opCountsByType)
+                .map((k) => `\`${k}\``)
+                .join(", ")} | ${headOnnxRel ? `[cnn_head.onnx](${headOnnxRel})` : "—"} |`,
+            `| **Tail** | ${tailMetrics.totalOps} | ${Object.keys(tailMetrics.opCountsByType)
+                .map((k) => `\`${k}\``)
+                .join(", ")} | ${tailOnnxRel ? `[cnn_tail.onnx](${tailOnnxRel})` : "—"} |`,
             ``,
         );
 

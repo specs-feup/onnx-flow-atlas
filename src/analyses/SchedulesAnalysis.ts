@@ -36,7 +36,10 @@ export const SchedulesAnalysis: AnalysisModule = {
                     {
                         id: "dsp_pointer",
                         label: "vector-dsp · Pointer (Default)",
-                        options: { targetProfile: "vector-dsp", indexingMode: IndexingMode.Pointer },
+                        options: {
+                            targetProfile: "vector-dsp",
+                            indexingMode: IndexingMode.Pointer,
+                        },
                     },
                     {
                         id: "dsp_radix",

@@ -47,16 +47,18 @@ export interface SnapshotRunOptions {
 
 function resolveSelectedModules(options: SnapshotRunOptions): AnalysisModuleId[] {
     let selected: AnalysisModuleId[] =
-        options.only && options.only.length > 0
-            ? [...options.only]
-            : [...ALL_STANDARD_MODULES];
+        options.only && options.only.length > 0 ? [...options.only] : [...ALL_STANDARD_MODULES];
 
     if (options.skip && options.skip.length > 0) {
         const skipSet = new Set(options.skip);
         selected = selected.filter((m) => !skipSet.has(m));
     }
 
-    if (options.customModelPath && !selected.includes("model")) {
+    if (
+        options.customModelPath !== undefined &&
+        options.customModelPath.length > 0 &&
+        !selected.includes("model")
+    ) {
         selected.push("model");
     }
 
@@ -75,7 +77,9 @@ function resolveSelectedModules(options: SnapshotRunOptions): AnalysisModuleId[]
     return order.filter((id) => selectedSet.has(id));
 }
 
-function discoverExistingShowcases(outDir: string): Array<{ title: string; relPath: string; summary: string }> {
+function discoverExistingShowcases(
+    outDir: string,
+): Array<{ title: string; relPath: string; summary: string }> {
     const known = [
         {
             file: "01_target_profiles.md",
@@ -381,7 +385,8 @@ async function runFromCli(): Promise<void> {
             default: true,
         })
         .option("emitOpModels", {
-            describe: "Export isolated before/after .onnx models for all 139 operators in the trees module",
+            describe:
+                "Export isolated before/after .onnx models for all 139 operators in the trees module",
             type: "boolean",
             default: true,
         })
@@ -400,9 +405,12 @@ async function runFromCli(): Promise<void> {
         .parseAsync();
 
     const parseModules = (raw?: string): AnalysisModuleId[] | undefined => {
-        if (!raw) return undefined;
+        if (raw === undefined || raw.length === 0) return undefined;
         const expanded: AnalysisModuleId[] = [];
-        for (const token of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+        for (const token of raw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)) {
             if (token === "showcase") {
                 expanded.push(...SHOWCASE_MODULES);
             } else if (token in MODULE_REGISTRY) {
@@ -419,9 +427,13 @@ async function runFromCli(): Promise<void> {
     const positionalOut = typeof argv._[0] === "string" ? argv._[0] : undefined;
     const only = parseModules(argv.only);
     const skip = parseModules(argv.skip);
-    const opsFilter = argv.ops
-        ? argv.ops.split(",").map((s) => s.trim()).filter(Boolean)
-        : undefined;
+    const opsFilter =
+        argv.ops !== undefined && argv.ops.length > 0
+            ? argv.ops
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : undefined;
 
     await generateFullSnapshot({
         outDir: argv.out ?? positionalOut ?? "atlas",
@@ -438,9 +450,8 @@ async function runFromCli(): Promise<void> {
 }
 
 // Run when invoked directly
-const isDirectRun =
-    process.argv[1] !== undefined &&
-    (process.argv[1].endsWith("snapshot.js") || process.argv[1].endsWith("snapshot.ts"));
+const entryArg = process.argv.length > 1 ? process.argv[1] : "";
+const isDirectRun = entryArg.endsWith("snapshot.js") || entryArg.endsWith("snapshot.ts");
 
 if (isDirectRun) {
     runFromCli().catch((err) => {

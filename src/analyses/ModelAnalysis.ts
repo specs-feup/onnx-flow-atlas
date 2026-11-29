@@ -1,6 +1,11 @@
 import fs from "fs";
 import path from "path";
-import { onnx2json, createGraph, initializeSchemaRegistry, type RawOnnxModel } from "@specs-feup/onnx-flow";
+import {
+    onnx2json,
+    createGraph,
+    initializeSchemaRegistry,
+    type RawOnnxModel,
+} from "@specs-feup/onnx-flow";
 import {
     runExperiment,
     renderExperimentMarkdown,
@@ -21,7 +26,7 @@ export const ModelAnalysis: AnalysisModule = {
         "Analyzes a user-supplied .onnx model across optimization modes and target profiles with Netron exports and ORT verification.",
 
     async run(ctx: AnalysisContext): Promise<void> {
-        if (!ctx.customModelPath) return;
+        if (ctx.customModelPath === undefined || ctx.customModelPath.length === 0) return;
         initializeSchemaRegistry();
 
         const absPath = path.resolve(ctx.customModelPath);

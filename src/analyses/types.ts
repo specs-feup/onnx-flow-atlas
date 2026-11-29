@@ -33,7 +33,11 @@ export interface LineageWebData {
         readonly headTypes: readonly string[];
         readonly tailOps: number;
         readonly tailTypes: readonly string[];
-        readonly svgs: { readonly original?: string; readonly head?: string; readonly tail?: string };
+        readonly svgs: {
+            readonly original?: string;
+            readonly head?: string;
+            readonly tail?: string;
+        };
         readonly onnx: { readonly head?: string; readonly tail?: string };
     };
 }
@@ -109,7 +113,9 @@ export interface AnalysisContext {
     /** Collected showcase links used to build the top-level `atlas/README.md` landing page. */
     readonly showcaseLinks: AnalysisSummaryLink[];
     /** Structured experiment results keyed by showcase module id (`targets`, `optimizations`, `schedules`, `model`). */
-    readonly showcaseExperiments: Partial<Record<"targets" | "optimizations" | "schedules" | "model", ExperimentResult[]>>;
+    readonly showcaseExperiments: Partial<
+        Record<"targets" | "optimizations" | "schedules" | "model", ExperimentResult[]>
+    >;
     /** Structured lineage, selective-undo, and partitioning data for `atlas/data/atlas.json`. */
     lineageData?: LineageWebData;
     /** Multi-stage progressive lowering walkthroughs for the interactive "How It Works" guide. */

@@ -11,7 +11,7 @@ export interface DotExportOptions {
 
 export class DotFormatter {
     public static toDot(report: LibraryAnalysisReport, options: DotExportOptions = {}): string {
-        if (options.groupByLevel) {
+        if (options.groupByLevel === true) {
             return this.toHierarchyDot(report);
         }
         const includeLoops = options.includeLoopLowering ?? true;
@@ -46,7 +46,7 @@ export class DotFormatter {
         const activeOps = new Set<string>();
         const activeRecipes = new Set<string>();
 
-        if (options.rootOp) {
+        if (options.rootOp !== undefined && options.rootOp.length > 0) {
             const queue = [options.rootOp];
             while (queue.length > 0) {
                 const curr = queue.shift()!;
@@ -207,14 +207,14 @@ export class DotFormatter {
                     ? "#c6f6d5"
                     : isHub
                       ? "#fefcbf"
-                      : m?.crossesIntoLoop
+                      : m?.crossesIntoLoop === true
                         ? "#feebc8"
                         : "#ebf8ff";
                 const stroke = isLeaf
                     ? "#22543d"
                     : isHub
                       ? "#975a16"
-                      : m?.crossesIntoLoop
+                      : m?.crossesIntoLoop === true
                         ? "#c05621"
                         : "#2b6cb0";
                 const penwidth = isHub ? 2.2 : 1.2;
@@ -232,9 +232,17 @@ export class DotFormatter {
         for (const opName of activeOps) {
             const info = report.operators.get(opName);
             const m = info?.hierarchyMetrics;
-            if (!m || m.level <= 0 || !m.primaryRecipe) continue;
+            if (
+                !info ||
+                !m ||
+                m.level <= 0 ||
+                m.primaryRecipe === undefined ||
+                m.primaryRecipe.length === 0
+            ) {
+                continue;
+            }
 
-            const rec = info?.directRecipes.find((r) => r.name === m.primaryRecipe);
+            const rec = info.directRecipes.find((r) => r.name === m.primaryRecipe);
             if (!rec) continue;
 
             const probe =

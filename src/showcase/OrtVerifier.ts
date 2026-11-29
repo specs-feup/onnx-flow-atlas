@@ -1,5 +1,8 @@
 import * as ort from "onnxruntime-web";
-import { DataType, TensorNode, type OnnxGraph } from "@specs-feup/onnx-flow";
+import { DataType, type OnnxGraph } from "@specs-feup/onnx-flow";
+
+// Prevent WASM pthread worker deadlocks in Node.js / Vitest workers
+ort.env.wasm.numThreads = 1;
 
 export interface OrtVerificationResult {
     readonly status: "pass" | "fail" | "skipped";
@@ -129,11 +132,11 @@ export async function verifyOnnxEquivalence(
         let maxDiff = 0;
 
         for (const name of outNames) {
-            const a = beforeOut[name];
-            const b = afterOut[name];
-            if (!a || !b) {
+            if (!(name in beforeOut) || !(name in afterOut)) {
                 return { status: "fail", message: `Missing output '${name}'` };
             }
+            const a = beforeOut[name];
+            const b = afterOut[name];
             if (a.dims.join(",") !== b.dims.join(",")) {
                 return {
                     status: "fail",
@@ -150,7 +153,10 @@ export async function verifyOnnxEquivalence(
                 const vb = Number(db[i]);
                 if (!Number.isFinite(va) || !Number.isFinite(vb)) {
                     if (va !== vb) {
-                        return { status: "fail", message: `Non-finite mismatch on '${name}'[${i}]` };
+                        return {
+                            status: "fail",
+                            message: `Non-finite mismatch on '${name}'[${i}]`,
+                        };
                     }
                     continue;
                 }

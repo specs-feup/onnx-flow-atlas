@@ -1,6 +1,28 @@
+# Build & generated Atlas artifacts
+/out
+/dist
+/atlas
+*.tsbuildinfo
 node_modules/
-out/
-dist/
-atlas/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Coverage reports from Vitest / v8
+coverage/
+*.lcov
+
+# Temporary ONNX/JSON & cache artifacts
+*_reconverted*
+temp_*.json
+temp_*.onnx
+.cache/
+
+# Environment and OS/editor files
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.idea/
 .vscode/
-package-lock.json
