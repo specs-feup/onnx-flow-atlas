@@ -5,6 +5,7 @@ import path from "path";
 import type { AddressInfo } from "net";
 import { describe, it, expect, afterAll } from "vitest";
 import { runCli } from "../../src/index.js";
+import { resolveAllowedPath } from "../../src/utils/safePath.js";
 import { createAtlasServer } from "../../src/web/serve.js";
 
 describe("CLI entry point & Atlas Web static server", () => {
@@ -78,5 +79,15 @@ describe("CLI entry point & Atlas Web static server", () => {
         } finally {
             await new Promise<void>((resolve) => server.close(() => resolve()));
         }
+    });
+
+    it("enforces workspace and tmpdir boundaries in resolveAllowedPath", () => {
+        expect(resolveAllowedPath(".")).toBe(path.resolve(process.cwd()));
+        expect(resolveAllowedPath("atlas")).toBe(path.resolve(process.cwd(), "atlas"));
+        expect(resolveAllowedPath(os.tmpdir())).toBe(path.resolve(os.tmpdir()));
+        expect(resolveAllowedPath(tmpRoot)).toBe(path.resolve(tmpRoot));
+
+        const outsidePath = path.resolve(path.parse(process.cwd()).root, "forbidden-atlas-outside");
+        expect(() => resolveAllowedPath(outsidePath)).toThrow(/outside workspace or tmpdir/i);
     });
 });

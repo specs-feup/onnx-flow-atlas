@@ -1,12 +1,13 @@
 import http from "http";
 import fs from "fs";
-import os from "os";
 import path from "path";
+import { resolveAllowedPath } from "../utils/safePath.js";
 
 const MIME_TYPES: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".onnx": "application/octet-stream",
@@ -14,23 +15,11 @@ const MIME_TYPES: Record<string, string> = {
     ".md": "text/markdown; charset=utf-8",
 };
 
-function resolveAllowedDir(rawDir: string): string {
-    const resolved = path.resolve(rawDir);
-    const allowedRoots = [path.resolve(process.cwd()), path.resolve(os.tmpdir())];
-    const isAllowed = allowedRoots.some(
-        (root) => resolved === root || resolved.startsWith(root + path.sep),
-    );
-    if (!isAllowed) {
-        throw new Error(`Refusing to serve directory outside workspace or tmpdir: ${resolved}`);
-    }
-    return resolved;
-}
-
 /**
  * Creates a lightweight static HTTP server for the zero-server Atlas Web Observatory.
  */
 export function createAtlasServer(rootDir: string): http.Server {
-    const targetDir = resolveAllowedDir(rootDir);
+    const targetDir = resolveAllowedPath(rootDir);
     const targetPrefix = targetDir.endsWith(path.sep) ? targetDir : targetDir + path.sep;
 
     return http.createServer((req, res) => {
@@ -89,7 +78,7 @@ const entryArg = process.argv.length > 1 ? process.argv[1] : "";
 const isDirectRun = entryArg.endsWith("serve.js") || entryArg.endsWith("serve.ts");
 
 if (isDirectRun) {
-    const targetDir = resolveAllowedDir(process.argv.length > 2 ? process.argv[2] : "atlas");
+    const targetDir = resolveAllowedPath(process.argv.length > 2 ? process.argv[2] : "atlas");
     const port = Number(process.argv.length > 3 ? process.argv[3] : (process.env["PORT"] ?? 4173));
     const server = createAtlasServer(targetDir);
     server.listen(port, "127.0.0.1", () => {

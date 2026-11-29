@@ -137,6 +137,7 @@ describe("Showcases, Workloads, OrtVerifier, ExperimentRunner & Modular Snapshot
             fs.existsSync(path.join(snapDir, "showcases", "04_lineage_and_partitioning.md")),
         ).toBe(true);
         expect(fs.existsSync(path.join(snapDir, "index.html"))).toBe(true);
+        expect(fs.existsSync(path.join(snapDir, "purify.es.js"))).toBe(true);
 
         const bundle = JSON.parse(
             fs.readFileSync(path.join(snapDir, "data", "atlas.json"), "utf8"),

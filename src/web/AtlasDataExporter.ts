@@ -1,4 +1,5 @@
 import fs from "fs";
+import { createRequire } from "module";
 import path from "path";
 import { fileURLToPath } from "url";
 import type {
@@ -402,4 +403,12 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
             }
         }
     }
+
+    // Copy DOMPurify ES module locally so the zero-server UI has no external CDN dependency
+    const req = createRequire(import.meta.url);
+    const domPurifyDist = path.dirname(req.resolve("dompurify"));
+    fs.copyFileSync(
+        path.join(domPurifyDist, "purify.es.mjs"),
+        path.join(ctx.outDir, "purify.es.js"),
+    );
 }

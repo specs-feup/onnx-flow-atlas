@@ -1,3 +1,5 @@
+import DOMPurify from "dompurify";
+
 const state = {
     data: null,
     activeTab: "overview",
@@ -1513,7 +1515,8 @@ async function renderMapsTab(profile) {
         )
         .join("");
 
-    el("app").innerHTML = `
+    el("app").innerHTML = DOMPurify.sanitize(
+        `
         <section class="card">
             <div class="toolbar" style="justify-content:space-between;margin-bottom:0.4rem">
                 <div style="display:flex;gap:0.45rem;flex-wrap:wrap">${buttons}</div>
@@ -1529,7 +1532,9 @@ async function renderMapsTab(profile) {
             <div id="mapViewport" class="map-viewport">
                 <div id="mapCanvas" class="map-canvas"><div class="loading-state">Loading ${esc(current.path)}…</div></div>
             </div>
-        </section>`;
+        </section>`,
+        { ADD_ATTR: ["target"] },
+    );
 
     try {
         const safeMapPath = sanitizeAssetPath(current.path);
@@ -1615,7 +1620,7 @@ function render() {
             break;
     }
 
-    el("app").innerHTML = html;
+    el("app").innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ["target"] });
 
     const opSearch = el("opSearchInput");
     if (opSearch) {
@@ -1806,9 +1811,9 @@ async function init() {
 
         const profileNames = Object.keys(state.data.profiles ?? {});
         const select = el("profileSelect");
-        select.innerHTML = profileNames
-            .map((p) => `<option value="${esc(p)}">${esc(p)}</option>`)
-            .join("");
+        select.innerHTML = DOMPurify.sanitize(
+            profileNames.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join(""),
+        );
         if (profileNames.length > 0) {
             state.activeProfile = profileNames[0];
         }
@@ -1825,17 +1830,18 @@ async function init() {
         }
 
         if (state.data.generatedAt) {
-            el("footerMeta").innerHTML =
-                `Generated <code>${esc(new Date(state.data.generatedAt).toLocaleString())}</code> by <code>onnx-flow-atlas</code>`;
+            el("footerMeta").innerHTML = DOMPurify.sanitize(
+                `Generated <code>${esc(new Date(state.data.generatedAt).toLocaleString())}</code> by <code>onnx-flow-atlas</code>`,
+            );
         }
 
         render();
     } catch (err) {
-        el("app").innerHTML = `
+        el("app").innerHTML = DOMPurify.sanitize(`
             <div class="card">
                 <h2>Could not load <code>./data/atlas.json</code></h2>
                 <p class="section-desc">${esc(err.message)}. Make sure you open this page via a local HTTP server (<code>npm run web</code>) or GitHub Pages rather than <code>file://</code>.</p>
-            </div>`;
+            </div>`);
     }
 }
 
