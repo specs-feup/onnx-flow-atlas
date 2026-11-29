@@ -452,7 +452,9 @@ export class MarkdownReporter {
                 ``,
             );
 
-            for (const [category, opNames] of Object.entries(summary.byCategory).sort()) {
+            for (const [category, opNames] of Object.entries(summary.byCategory).sort(([a], [b]) =>
+                a.localeCompare(b),
+            )) {
                 lines.push(`### Category: ${category} (${opNames.length})`);
                 lines.push(`> ${opNames.map((o) => `\`${o}\``).join(", ")}`, ``);
             }

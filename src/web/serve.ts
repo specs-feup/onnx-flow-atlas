@@ -1,5 +1,6 @@
 import http from "http";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 const MIME_TYPES: Record<string, string> = {
@@ -13,25 +14,62 @@ const MIME_TYPES: Record<string, string> = {
     ".md": "text/markdown; charset=utf-8",
 };
 
+function resolveAllowedDir(rawDir: string): string {
+    const resolved = path.resolve(rawDir);
+    const allowedRoots = [path.resolve(process.cwd()), path.resolve(os.tmpdir())];
+    const isAllowed = allowedRoots.some(
+        (root) => resolved === root || resolved.startsWith(root + path.sep),
+    );
+    if (!isAllowed) {
+        throw new Error(`Refusing to serve directory outside workspace or tmpdir: ${resolved}`);
+    }
+    return resolved;
+}
+
 /**
  * Creates a lightweight static HTTP server for the zero-server Atlas Web Observatory.
  */
 export function createAtlasServer(rootDir: string): http.Server {
-    const targetDir = path.resolve(rootDir);
+    const targetDir = resolveAllowedDir(rootDir);
+    const targetPrefix = targetDir.endsWith(path.sep) ? targetDir : targetDir + path.sep;
 
     return http.createServer((req, res) => {
         const rawUrl = (req.url ?? "/").split("?")[0];
-        const relPath = decodeURIComponent(rawUrl === "/" ? "/index.html" : rawUrl);
-        const fullPath = path.resolve(targetDir, `.${relPath}`);
+        let relPath: string;
+        try {
+            relPath = decodeURIComponent(rawUrl === "/" ? "/index.html" : rawUrl);
+        } catch {
+            res.writeHead(400, { "Content-Type": "text/plain" });
+            res.end("Bad Request");
+            return;
+        }
 
-        // Prevent path traversal outside targetDir
-        if (!fullPath.startsWith(targetDir)) {
+        if (relPath.includes("\0") || relPath.split(/[\\/]/).includes("..")) {
             res.writeHead(403, { "Content-Type": "text/plain" });
             res.end("Forbidden");
             return;
         }
 
-        if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+        const safeRel = relPath.replace(/^\/+/, "");
+        const fullPath = path.resolve(targetDir, safeRel);
+
+        // Strict prefix check prevents sibling-directory traversal (e.g. /atlas-other)
+        if (!fullPath.startsWith(targetPrefix)) {
+            res.writeHead(403, { "Content-Type": "text/plain" });
+            res.end("Forbidden");
+            return;
+        }
+
+        let stat: fs.Stats;
+        try {
+            stat = fs.statSync(fullPath);
+        } catch {
+            res.writeHead(404, { "Content-Type": "text/plain" });
+            res.end("Not Found");
+            return;
+        }
+
+        if (!stat.isFile()) {
             res.writeHead(404, { "Content-Type": "text/plain" });
             res.end("Not Found");
             return;
@@ -51,7 +89,7 @@ const entryArg = process.argv.length > 1 ? process.argv[1] : "";
 const isDirectRun = entryArg.endsWith("serve.js") || entryArg.endsWith("serve.ts");
 
 if (isDirectRun) {
-    const targetDir = path.resolve(process.argv.length > 2 ? process.argv[2] : "atlas");
+    const targetDir = resolveAllowedDir(process.argv.length > 2 ? process.argv[2] : "atlas");
     const port = Number(process.argv.length > 3 ? process.argv[3] : (process.env["PORT"] ?? 4173));
     const server = createAtlasServer(targetDir);
     server.listen(port, "127.0.0.1", () => {

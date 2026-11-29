@@ -179,7 +179,7 @@ export class DynamicProbeVerifier {
         const unloweredNonNativeOps = profile
             ? Array.from(actualSet)
                   .filter((t) => !profile.nativePrimitives.has(t))
-                  .sort()
+                  .sort((a, b) => a.localeCompare(b))
             : [];
 
         return {
@@ -191,7 +191,7 @@ export class DynamicProbeVerifier {
             controlMemoryViewCount,
             infraPerComputeRatio:
                 (indexingScalarCount + controlMemoryViewCount) / Math.max(1, scalarComputeCount),
-            fusionBarrierOps: Array.from(barrierSet).sort(),
+            fusionBarrierOps: Array.from(barrierSet).sort((a, b) => a.localeCompare(b)),
             unloweredNonNativeOps,
             totalOps,
             compileDurationMs: report.passReport.totalDurationMs,
@@ -798,7 +798,7 @@ export class DynamicProbeVerifier {
         actualSet: Set<string>,
         bucketMap: Map<string, OpQuantityEntry>,
     ): DynamicProbeResult {
-        const actualProducedOps = Array.from(actualSet).sort();
+        const actualProducedOps = Array.from(actualSet).sort((a, b) => a.localeCompare(b));
         const emittedEntries = Array.from(bucketMap.values()).sort(
             (a, b) =>
                 a.opType.localeCompare(b.opType) ||

@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
@@ -254,7 +255,7 @@ function writeLandingPageReadme(ctx: AnalysisContext): void {
         const decomposableOps = Array.from(cgraReport.operators.values())
             .filter((o) => o.atlasDetail !== undefined)
             .map((o) => o.opType)
-            .sort();
+            .sort((a, b) => a.localeCompare(b));
 
         lines.push(
             `## 4. Per-Operator Lowering Atlas (${decomposableOps.length} Decomposable Operators)`,
@@ -298,6 +299,18 @@ function writeLandingPageReadme(ctx: AnalysisContext): void {
     fs.writeFileSync(path.join(outDir, "README.md"), lines.join("\n"), "utf8");
 }
 
+function resolveAllowedOutDir(rawDir: string): string {
+    const resolved = path.resolve(rawDir);
+    const allowedRoots = [path.resolve(process.cwd()), path.resolve(os.tmpdir())];
+    const ok = allowedRoots.some(
+        (root) => resolved === root || resolved.startsWith(root + path.sep),
+    );
+    if (!ok) {
+        throw new Error(`Refusing to write Atlas output outside workspace or tmpdir: ${resolved}`);
+    }
+    return resolved;
+}
+
 /**
  * Modular Atlas snapshot orchestrator. Runs only the selected `AnalysisModule`s
  * and updates `<outDir>/README.md` without losing any existing analysis outputs.
@@ -307,7 +320,7 @@ export async function generateFullSnapshot(
 ): Promise<void> {
     const opts: SnapshotRunOptions =
         typeof outDirOrOpts === "string" ? { outDir: outDirOrOpts } : outDirOrOpts;
-    const outDir = opts.outDir ?? "atlas";
+    const outDir = resolveAllowedOutDir(opts.outDir ?? "atlas");
     fs.mkdirSync(outDir, { recursive: true });
 
     const selected = resolveSelectedModules(opts);

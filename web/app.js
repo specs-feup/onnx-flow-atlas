@@ -90,8 +90,8 @@ function applyHashToState() {
     if (!raw) return;
     const params = new URLSearchParams(raw);
     const rawTab = params.get("tab");
-    const tab = rawTab === "lineage" ? "history" : rawTab;
-    const validTabs = new Set([
+    const normalizedTab = rawTab === "lineage" ? "history" : rawTab;
+    const validTabs = [
         "overview",
         "guide",
         "targets",
@@ -102,14 +102,23 @@ function applyHashToState() {
         "benchmarks",
         "maps",
         "model",
-    ]);
-    if (tab && validTabs.has(tab)) state.activeTab = tab;
-    const prof = params.get("profile");
-    if (prof && state.data?.profiles?.[prof]) state.activeProfile = prof;
-    const op = params.get("op");
-    if (op) state.selectedOp = op;
-    const model = params.get("model");
-    if (model) state.modelFilter = model;
+    ];
+    const matchedTab = validTabs.find((t) => t === normalizedTab);
+    if (matchedTab) state.activeTab = matchedTab;
+
+    const rawProf = params.get("profile");
+    const matchedProf = Object.keys(state.data?.profiles ?? {}).find((p) => p === rawProf);
+    if (matchedProf) state.activeProfile = matchedProf;
+
+    const rawOp = params.get("op");
+    const ops = state.data?.profiles?.[state.activeProfile]?.operators ?? [];
+    const matchedOp = ops.find((o) => o.opType === rawOp);
+    if (matchedOp) state.selectedOp = matchedOp.opType;
+
+    const rawModel = params.get("model");
+    const validModels = ["all", "cnn_conv_bn_relu", "softmax_2x8", "residual_fork", "spotlight"];
+    const matchedModel = validModels.find((m) => m === rawModel);
+    if (matchedModel) state.modelFilter = matchedModel;
 }
 
 // =========================================================================
@@ -332,24 +341,43 @@ function createPanZoom(stageEl, canvasEl, zoomLabelEl) {
 
 let modalPanZoom = null;
 
+function sanitizeAssetPath(relPath) {
+    if (typeof relPath !== "string" || relPath.includes("..") || !/^[a-zA-Z0-9_./-]+\.svg$/.test(relPath)) {
+        return null;
+    }
+    return relPath;
+}
+
+function mountSafeSvg(container, svgText) {
+    const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+    const svgEl = doc.documentElement;
+    if (svgEl && svgEl.tagName.toLowerCase() === "svg") {
+        container.replaceChildren(document.importNode(svgEl, true));
+    } else {
+        container.textContent = "Invalid SVG document.";
+    }
+}
+
 async function openSvgModal(svgPath, title) {
+    const safePath = sanitizeAssetPath(svgPath);
+    if (!safePath) return;
     const modal = el("svgModal");
     const canvas = el("svgCanvas");
-    el("svgModalTitle").textContent = title || svgPath;
-    el("svgRawLink").href = `./${svgPath}`;
+    el("svgModalTitle").textContent = title || safePath;
+    el("svgRawLink").href = `./${safePath}`;
     canvas.innerHTML = `<div class="loading-state">Loading SVG…</div>`;
     modal.classList.remove("hidden");
 
     try {
-        const resp = await fetch(`./${svgPath}`);
+        const resp = await fetch(`./${safePath}`);
         const text = await resp.text();
-        canvas.innerHTML = text;
+        mountSafeSvg(canvas, text);
         if (!modalPanZoom) {
             modalPanZoom = createPanZoom(el("svgStage"), canvas, el("zoomLabel"));
         }
         requestAnimationFrame(() => modalPanZoom.fit());
     } catch (err) {
-        canvas.innerHTML = `<div class="loading-state">Failed to load SVG: ${esc(err.message)}</div>`;
+        canvas.textContent = `Failed to load SVG: ${err.message}`;
     }
 }
 
@@ -1504,11 +1532,13 @@ async function renderMapsTab(profile) {
         </section>`;
 
     try {
-        const resp = await fetch(`./${current.path}`);
+        const safeMapPath = sanitizeAssetPath(current.path);
+        if (!safeMapPath) throw new Error("Invalid map path");
+        const resp = await fetch(`./${safeMapPath}`);
         const svgText = await resp.text();
         const canvas = el("mapCanvas");
         if (!canvas) return;
-        canvas.innerHTML = svgText;
+        mountSafeSvg(canvas, svgText);
         mapPanZoom = createPanZoom(el("mapViewport"), canvas, el("mapZoomLabel"));
         el("mapZoomIn")?.addEventListener("click", () => mapPanZoom.zoomBy(1.25));
         el("mapZoomOut")?.addEventListener("click", () => mapPanZoom.zoomBy(0.8));
@@ -1516,7 +1546,7 @@ async function renderMapsTab(profile) {
         requestAnimationFrame(() => mapPanZoom.fit());
     } catch (err) {
         const canvas = el("mapCanvas");
-        if (canvas) canvas.innerHTML = `<div class="loading-state">Failed to load SVG: ${esc(err.message)}</div>`;
+        if (canvas) canvas.textContent = `Failed to load SVG: ${err.message}`;
     }
 }
 
@@ -1534,7 +1564,7 @@ function render() {
     });
 
     if (state.activeTab === "maps" && profile) {
-        renderMapsTab(profile);
+        void renderMapsTab(profile);
         return;
     }
 
@@ -1636,7 +1666,7 @@ async function init() {
     el("app").addEventListener("click", (e) => {
         const svgBtn = e.target.closest("[data-open-svg]");
         if (svgBtn) {
-            openSvgModal(svgBtn.dataset.openSvg, svgBtn.dataset.svgTitle);
+            void openSvgModal(svgBtn.dataset.openSvg, svgBtn.dataset.svgTitle);
             return;
         }
         const goto = e.target.closest("[data-goto-tab]");
@@ -1696,19 +1726,19 @@ async function init() {
         }
         const copyRaw = e.target.closest("[data-copy-raw]");
         if (copyRaw) {
-            copyText(copyRaw.dataset.copyRaw, copyRaw);
+            void copyText(copyRaw.dataset.copyRaw, copyRaw);
             return;
         }
         const csvBtn = e.target.closest("[data-export-csv]");
         if (csvBtn) {
             const tbl = exportRegistry.get(csvBtn.dataset.exportCsv);
-            if (tbl) copyText(toCsv(tbl.headers, tbl.rows), csvBtn);
+            if (tbl) void copyText(toCsv(tbl.headers, tbl.rows), csvBtn);
             return;
         }
         const texBtn = e.target.closest("[data-export-latex]");
         if (texBtn) {
             const tbl = exportRegistry.get(texBtn.dataset.exportLatex);
-            if (tbl) copyText(toLatexTable(tbl.caption, tbl.headers, tbl.rows), texBtn);
+            if (tbl) void copyText(toLatexTable(tbl.caption, tbl.headers, tbl.rows), texBtn);
         }
     });
 
@@ -1745,7 +1775,7 @@ async function init() {
 
     el("shareLinkBtn").addEventListener("click", () => {
         syncHashFromState();
-        copyText(window.location.href, el("shareLinkBtn"));
+        void copyText(window.location.href, el("shareLinkBtn"));
     });
 
     el("themeToggle").addEventListener("click", () => {
@@ -1809,4 +1839,4 @@ async function init() {
     }
 }
 
-init();
+void init();

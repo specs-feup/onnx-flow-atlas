@@ -113,7 +113,7 @@ export const BenchmarksAnalysis: AnalysisModule = {
             Array.from(ctx.cgraReport!.operators.values())
                 .filter((o) => o.atlasDetail !== undefined && !o.isNativePrimitive)
                 .map((o) => o.opType)
-                .sort(),
+                .sort((a, b) => a.localeCompare(b)),
         );
         console.log(
             `[Benchmarks] Running Scalar-CGRA benchmarks (${cgraOps.length} ops, fast=${ctx.fast})...`,
@@ -138,7 +138,7 @@ export const BenchmarksAnalysis: AnalysisModule = {
             Array.from(ctx.dspReport!.operators.values())
                 .filter((o) => o.atlasDetail !== undefined && !o.isNativePrimitive)
                 .map((o) => o.opType)
-                .sort(),
+                .sort((a, b) => a.localeCompare(b)),
         );
         console.log(
             `[Benchmarks] Running Vector-DSP benchmarks (${dspOps.length} ops, fast=${ctx.fast})...`,
@@ -180,7 +180,7 @@ export const TreesAnalysis: AnalysisModule = {
         let decomposableOps = Array.from(cgraReport.operators.values())
             .filter((o) => o.atlasDetail !== undefined)
             .map((o) => o.opType)
-            .sort();
+            .sort((a, b) => a.localeCompare(b));
 
         if (ctx.opsFilter && ctx.opsFilter.length > 0) {
             const allow = new Set(ctx.opsFilter);

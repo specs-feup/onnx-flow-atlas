@@ -214,7 +214,7 @@ export class RecipeGraphAnalyzer {
         }
 
         for (const list of this.categoryToOps.values()) {
-            list.sort();
+            list.sort((a, b) => a.localeCompare(b));
         }
     }
 
@@ -298,7 +298,7 @@ export class RecipeGraphAnalyzer {
         }
 
         for (const cat of Object.keys(byCategory)) {
-            byCategory[cat].sort();
+            byCategory[cat].sort((a, b) => a.localeCompare(b));
         }
 
         return {
@@ -360,7 +360,7 @@ export class RecipeGraphAnalyzer {
             dependentsCount.set(op, new Set<string>());
         }
 
-        for (const op of Array.from(allOps).sort()) {
+        for (const op of Array.from(allOps).sort((a, b) => a.localeCompare(b))) {
             const isNative = profile.nativePrimitives.has(op);
             const direct = directRecipesByOp.get(op) ?? [];
 
@@ -420,7 +420,7 @@ export class RecipeGraphAnalyzer {
 
             dfs(op, 0, new Set([op]));
 
-            const transitiveLeafOps = Array.from(leafOps).sort();
+            const transitiveLeafOps = Array.from(leafOps).sort((a, b) => a.localeCompare(b));
             const blockingLeafGaps = transitiveLeafOps.filter(
                 (leaf) => !profile.nativePrimitives.has(leaf),
             );
@@ -444,7 +444,9 @@ export class RecipeGraphAnalyzer {
                 ...(opCat !== undefined ? { category: opCat } : {}),
                 isNativePrimitive: isNative,
                 directRecipes: direct,
-                producedByRecipes: Array.from(producedByMap.get(op) ?? []).sort(),
+                producedByRecipes: Array.from(producedByMap.get(op) ?? []).sort((a, b) =>
+                    a.localeCompare(b),
+                ),
                 transitiveDependentCount: 0, // Populated in step 4
                 transitiveLeafOps,
                 blockingLeafGaps,
@@ -624,11 +626,13 @@ export class RecipeGraphAnalyzer {
         return Array.from(rootStats.entries())
             .map(([rootOp, s]) => ({
                 rootOp,
-                rootRecipes: Array.from(s.rootRecipes).sort(),
+                rootRecipes: Array.from(s.rootRecipes).sort((a, b) => a.localeCompare(b)),
                 approxClass: classifyRoot(rootOp),
                 transitiveDependentCount: s.dependents.size,
-                soleBlockerOps: Array.from(s.soleBlockers).sort(),
-                sampleDependentOps: Array.from(s.dependents).sort().slice(0, 12),
+                soleBlockerOps: Array.from(s.soleBlockers).sort((a, b) => a.localeCompare(b)),
+                sampleDependentOps: Array.from(s.dependents)
+                    .sort((a, b) => a.localeCompare(b))
+                    .slice(0, 12),
             }))
             .sort((a, b) => {
                 if (b.soleBlockerOps.length !== a.soleBlockerOps.length) {
@@ -1109,12 +1113,12 @@ export class RecipeGraphAnalyzer {
             const totalCompute = scalarComputeCount + nonScalarComputeCount;
             const scalarComputeRatio = totalCompute === 0 ? 1 : scalarComputeCount / totalCompute;
 
-            const blockingGaps = Array.from(blockingSet).sort();
+            const blockingGaps = Array.from(blockingSet).sort((a, b) => a.localeCompare(b));
             const reachesFullScalar = nonScalarComputeCount === 0 && blockingGaps.length === 0;
 
             return {
                 id: `Set ${idx + 1}`,
-                recipeChain: Array.from(raw.recipes).sort(),
+                recipeChain: Array.from(raw.recipes).sort((a, b) => a.localeCompare(b)),
                 precision: raw.approx ? "approximation" : "exact",
                 ops,
                 totalOps,
@@ -1230,11 +1234,11 @@ export class RecipeGraphAnalyzer {
                     members.push(w);
                     if (w === v) popping = false;
                 }
-                sccs.push(members.sort());
+                sccs.push(members.sort((a, b) => a.localeCompare(b)));
             }
         };
 
-        for (const op of Array.from(activeOps).sort()) {
+        for (const op of Array.from(activeOps).sort((a, b) => a.localeCompare(b))) {
             if (!indices.has(op)) strongConnect(op);
         }
 
@@ -1280,7 +1284,7 @@ export class RecipeGraphAnalyzer {
         const levelByOp = new Map<string, number>();
         let maxLevel = 0;
 
-        for (const op of Array.from(activeOps).sort()) {
+        for (const op of Array.from(activeOps).sort((a, b) => a.localeCompare(b))) {
             const lvl = computeSccLevel(sccIdByOp.get(op)!);
             levelByOp.set(op, lvl);
             if (lvl === -1) {
@@ -1375,7 +1379,7 @@ export class RecipeGraphAnalyzer {
         for (let k = maxLevel; k >= 0; k--) {
             const opsAtLevel = Array.from(activeOps)
                 .filter((op) => levelByOp.get(op) === k)
-                .sort();
+                .sort((a, b) => a.localeCompare(b));
             if (opsAtLevel.length === 0 && k > 0) continue;
 
             const catCounts = new Map<string, number>();
@@ -1519,7 +1523,9 @@ export class RecipeGraphAnalyzer {
                 toLevel: e.toLevel,
                 count: e.count,
                 isProgressive: e.fromLevel - e.toLevel === 1,
-                sampleOps: Array.from(e.ops).sort().slice(0, 5),
+                sampleOps: Array.from(e.ops)
+                    .sort((a, b) => a.localeCompare(b))
+                    .slice(0, 5),
             }))
             .sort((a, b) => b.fromLevel - a.fromLevel || b.toLevel - a.toLevel);
 
@@ -1529,7 +1535,7 @@ export class RecipeGraphAnalyzer {
         return {
             maxLevel,
             levels,
-            unresolvedGaps: unresolvedGaps.sort(),
+            unresolvedGaps: unresolvedGaps.sort((a, b) => a.localeCompare(b)),
             convergenceHubs,
             transitions,
             progressiveRatio,

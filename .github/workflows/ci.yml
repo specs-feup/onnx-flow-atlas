@@ -30,7 +30,7 @@ jobs:
           sudo apt-get install -y graphviz
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Check Web UI syntax
         run: node --check web/app.js

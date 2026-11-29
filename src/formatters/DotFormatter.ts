@@ -74,7 +74,7 @@ export class DotFormatter {
         }
 
         // 1. Emit Operator Nodes
-        for (const opName of Array.from(activeOps).sort()) {
+        for (const opName of Array.from(activeOps).sort((a, b) => a.localeCompare(b))) {
             const info = report.operators.get(opName);
             let fill = "#ffffff";
             let stroke = "#4a5568";

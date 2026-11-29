@@ -208,7 +208,7 @@ function serializeProfile(
                 }
             }
         }
-        return Array.from(roots).sort();
+        return Array.from(roots).sort((a, b) => a.localeCompare(b));
     };
 
     const operators: OperatorWebEntry[] = ops
@@ -275,8 +275,12 @@ function serializeProfile(
     return {
         name: report.profile.name,
         description: report.profile.description,
-        nativePrimitives: Array.from(report.profile.nativePrimitives).sort(),
-        nativeTensorOps: Array.from(report.profile.nativeTensorOps ?? []).sort(),
+        nativePrimitives: Array.from(report.profile.nativePrimitives).sort((a, b) =>
+            a.localeCompare(b),
+        ),
+        nativeTensorOps: Array.from(report.profile.nativeTensorOps ?? []).sort((a, b) =>
+            a.localeCompare(b),
+        ),
         kpis: {
             totalOps: ops.length,
             totalRecipes: report.recipes.length,

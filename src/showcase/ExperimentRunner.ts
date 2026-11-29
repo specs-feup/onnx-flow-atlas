@@ -103,7 +103,7 @@ function findNonNativeLeaks(metrics: GraphMetrics, profile?: TargetProfile): str
     if (profile === undefined) return [];
     return Object.keys(metrics.opCountsByType)
         .filter((opType) => !profile.nativePrimitives.has(opType))
-        .sort();
+        .sort((a, b) => a.localeCompare(b));
 }
 
 /**

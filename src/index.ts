@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import fs from "fs";
+import os from "os";
+import path from "path";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { graphviz } from "node-graphviz";
@@ -8,6 +10,18 @@ import { RecipeGraphAnalyzer } from "./RecipeGraphAnalyzer.js";
 import { DynamicProbeVerifier } from "./DynamicProbeVerifier.js";
 import { DotFormatter } from "./formatters/DotFormatter.js";
 import { MarkdownReporter } from "./formatters/MarkdownReporter.js";
+
+function resolveAllowedPath(rawPath: string): string {
+    const resolved = path.resolve(rawPath);
+    const allowedRoots = [path.resolve(process.cwd()), path.resolve(os.tmpdir())];
+    const ok = allowedRoots.some(
+        (root) => resolved === root || resolved.startsWith(root + path.sep),
+    );
+    if (!ok) {
+        throw new Error(`Refusing to write outside workspace or tmpdir: ${resolved}`);
+    }
+    return resolved;
+}
 
 export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise<void> {
     const argv = await yargs(rawArgs)
@@ -67,8 +81,9 @@ export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise
     const mdContent = MarkdownReporter.generateReport(report);
 
     if (argv.report !== undefined && argv.report.length > 0) {
-        fs.writeFileSync(argv.report, mdContent, "utf8");
-        console.log(`Markdown analysis report written to ${argv.report}`);
+        const safeReportPath = resolveAllowedPath(argv.report);
+        fs.writeFileSync(safeReportPath, mdContent, "utf8");
+        console.log(`Markdown analysis report written to ${safeReportPath}`);
     } else {
         console.log(mdContent);
     }
@@ -82,14 +97,16 @@ export async function runCli(rawArgs: string[] = hideBin(process.argv)): Promise
         });
 
         if (hasDot && argv.dot !== undefined) {
-            fs.writeFileSync(argv.dot, dotContent, "utf8");
-            console.log(`DOT graph written to ${argv.dot}`);
+            const safeDotPath = resolveAllowedPath(argv.dot);
+            fs.writeFileSync(safeDotPath, dotContent, "utf8");
+            console.log(`DOT graph written to ${safeDotPath}`);
         }
 
         if (hasSvg && argv.svg !== undefined) {
+            const safeSvgPath = resolveAllowedPath(argv.svg);
             const svgContent = await graphviz.layout(dotContent, "svg", "dot");
-            fs.writeFileSync(argv.svg, svgContent, "utf8");
-            console.log(`SVG diagram rendered to ${argv.svg}`);
+            fs.writeFileSync(safeSvgPath, svgContent, "utf8");
+            console.log(`SVG diagram rendered to ${safeSvgPath}`);
         }
     }
 }
