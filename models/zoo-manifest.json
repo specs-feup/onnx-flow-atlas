@@ -1,0 +1,174 @@
+{
+    "schemaVersion": 1,
+    "models": [
+        {
+            "id": "mnist-12",
+            "name": "MNIST-12 CNN",
+            "domain": "Vision — Classification",
+            "architecture": "Classic 2-Layer CNN",
+            "tier": "smoke",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/mnist/model/mnist-12.onnx",
+            "sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
+            "sizeBytes": 26143,
+            "opset": 12,
+            "defaultSymbolicDim": 1,
+            "ortVariants": ["opt_only", "canon_only", "vector_dsp", "scalar_cgra"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "super-resolution-10",
+            "name": "ESPCN Super-Resolution",
+            "domain": "Vision — Upsampling",
+            "architecture": "Sub-Pixel CNN (Pixel-Shuffle)",
+            "tier": "smoke",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/super_resolution/sub_pixel_cnn_2016/model/super-resolution-10.onnx",
+            "sha256": "85f36ff88cc504a24af5e0602148bc56a8aa09a58eca8c0da2756f3e8186035e",
+            "sizeBytes": 240078,
+            "opset": 10,
+            "defaultSymbolicDim": 1,
+            "dimOverrides": {
+                "batch_size": 1
+            },
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "silero-vad",
+            "name": "Silero VAD",
+            "domain": "Audio — Speech VAD",
+            "architecture": "Recurrent / Control-Flow (If + LSTM + Conv)",
+            "tier": "smoke",
+            "sourceUrl": "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx",
+            "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+            "sizeBytes": 2204103,
+            "opset": 16,
+            "defaultSymbolicDim": 1,
+            "inputOverrides": {
+                "input": {
+                    "dims": [1, 512],
+                    "fill": "float-unit"
+                },
+                "state": {
+                    "dims": [2, 1, 128],
+                    "fill": "zeros"
+                },
+                "sr": {
+                    "dims": [],
+                    "fill": "scalar-int64",
+                    "value": 16000
+                }
+            },
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "squeezenet1.1-7",
+            "name": "SqueezeNet 1.1",
+            "domain": "Vision — Multi-Branch CNN",
+            "architecture": "Fire-Module CNN (Opset 7)",
+            "tier": "smoke",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/squeezenet/model/squeezenet1.1-7.onnx",
+            "sha256": "1eeff551a67ae8d565ca33b572fc4b66e3ef357b0eb2863bb9ff47a918cc4088",
+            "sizeBytes": 4956208,
+            "opset": 7,
+            "defaultSymbolicDim": 1,
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "shufflenet-v2-12",
+            "name": "ShuffleNetV2",
+            "domain": "Vision — Mobile CNN",
+            "architecture": "Channel-Shuffle + Conv-BN CNN",
+            "tier": "smoke",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/shufflenet/model/shufflenet-v2-12.onnx",
+            "sha256": "ea69821b4dd374ae2f33f9710dd1229ac263d0ee5b5a46ca3521f6483e1ba035",
+            "sizeBytes": 9218556,
+            "opset": 12,
+            "defaultSymbolicDim": 1,
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "bert-tiny",
+            "name": "BERT-Tiny",
+            "domain": "NLP — Transformer",
+            "architecture": "2-Layer Encoder Transformer (Opset 18)",
+            "tier": "smoke",
+            "sourceUrl": "https://huggingface.co/onnx-community/bert-tiny-ONNX/resolve/main/onnx/model.onnx",
+            "sha256": "e07718b39d4201fe4af0d8d9df1dda65f1115406dc9a8acafea97b5ebdf946b9",
+            "sizeBytes": 17517364,
+            "opset": 18,
+            "defaultSymbolicDim": 1,
+            "dimOverrides": {
+                "batch_size": 1,
+                "sequence_length": 16
+            },
+            "inputOverrides": {
+                "input_ids": {
+                    "dims": [1, 16],
+                    "fill": "token-ids",
+                    "value": 20000
+                },
+                "attention_mask": {
+                    "dims": [1, 16],
+                    "fill": "ones"
+                },
+                "token_type_ids": {
+                    "dims": [1, 16],
+                    "fill": "zeros"
+                }
+            },
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "mobilenetv2-12",
+            "name": "MobileNetV2",
+            "domain": "Vision — Mobile CNN",
+            "architecture": "Depthwise Separable + ReLU6 (Clip)",
+            "tier": "standard",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/mobilenet/model/mobilenetv2-12.onnx",
+            "sha256": "c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5",
+            "sizeBytes": 13964571,
+            "opset": 12,
+            "defaultSymbolicDim": 1,
+            "dimOverrides": {
+                "batch_size": 1
+            },
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "resnet18-v2-7",
+            "name": "ResNet-18 v2",
+            "domain": "Vision — Residual CNN",
+            "architecture": "Pre-Activation Residual + BatchNorm",
+            "tier": "standard",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/resnet/model/resnet18-v2-7.onnx",
+            "sha256": "3b4d048057854022232aa20bf68262e31718ab7119a17f920b8a2dc1433f824b",
+            "sizeBytes": 46806737,
+            "opset": 7,
+            "defaultSymbolicDim": 1,
+            "dimOverrides": {
+                "N": 1
+            },
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        },
+        {
+            "id": "efficientnet-lite4-11",
+            "name": "EfficientNet-Lite4",
+            "domain": "Vision — Edge CNN",
+            "architecture": "NHWC Compound-Scaled MBConv",
+            "tier": "standard",
+            "sourceUrl": "https://github.com/onnx/models/raw/main/validated/vision/classification/efficientnet-lite4/model/efficientnet-lite4-11.onnx",
+            "sha256": "d111689907c06eea7c82e4833ddef758da6453b9d4cf60b7e99ca05c7cbd9c12",
+            "sizeBytes": 51946641,
+            "opset": 11,
+            "defaultSymbolicDim": 1,
+            "ortVariants": ["opt_only", "canon_only"],
+            "ortTol": 0.05
+        }
+    ]
+}

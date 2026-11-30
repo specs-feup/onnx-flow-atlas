@@ -11,7 +11,14 @@ import type {
     ScalarReadinessStatus,
 } from "../types.js";
 import type { ExperimentResult } from "../showcase/ExperimentRunner.js";
-import type { AnalysisContext, LineageWebData, WalkthroughWebEntry } from "../analyses/types.js";
+import type { OrtVerificationResult } from "../showcase/OrtVerifier.js";
+import type {
+    AnalysisContext,
+    LineageWebData,
+    OperatorProbeRuntimeSummary,
+    WalkthroughWebEntry,
+    ZooWebBundle,
+} from "../analyses/types.js";
 
 export interface ProfileWebKpis {
     readonly totalOps: number;
@@ -61,6 +68,16 @@ export interface OperatorWebEntry {
         readonly beforeSvg?: string;
         readonly scalarCgraSvg?: string;
         readonly vectorDspSvg?: string;
+    };
+    /** Isolated single-operator micro-probe compilation & ORT runtime (`graphOptimizationLevel: "disabled"`). */
+    readonly probe?: {
+        readonly inputShapes: readonly string[];
+        readonly beforeOps: number;
+        readonly totalOps: number;
+        readonly loopCount: number;
+        readonly maxLoopDepth: number;
+        readonly compileDurationMs: number;
+        readonly ort?: OrtVerificationResult;
     };
 }
 
@@ -119,6 +136,7 @@ export interface AtlasWebBundle {
     };
     readonly lineage?: LineageWebData;
     readonly walkthroughs?: readonly WalkthroughWebEntry[];
+    readonly zoo?: ZooWebBundle;
 }
 
 function normalizeFromShowcasesDir(relPath: string | undefined): string | undefined {
@@ -165,6 +183,7 @@ function serializeProfile(
     report: LibraryAnalysisReport,
     outDir: string,
     existing?: ProfileWebBundle,
+    operatorProbes?: Readonly<Record<string, OperatorProbeRuntimeSummary>>,
 ): ProfileWebBundle {
     const ops = Array.from(report.operators.values());
     const decomposable = ops.filter((o) => o.atlasDetail !== undefined);
@@ -212,6 +231,7 @@ function serializeProfile(
         return Array.from(roots).sort((a, b) => a.localeCompare(b));
     };
 
+    const existingOpByType = new Map((existing?.operators ?? []).map((o) => [o.opType, o]));
     const operators: OperatorWebEntry[] = ops
         .filter(
             (o) =>
@@ -243,6 +263,21 @@ function serializeProfile(
                       }
                     : undefined;
 
+            const rawProbe = operatorProbes?.[o.opType];
+            const profileProbe = isCgra ? rawProbe?.scalarCgra : rawProbe?.vectorDsp;
+            const probe =
+                rawProbe !== undefined && profileProbe !== undefined
+                    ? {
+                          inputShapes: rawProbe.inputShapes,
+                          beforeOps: rawProbe.beforeOps,
+                          totalOps: profileProbe.totalOps,
+                          loopCount: profileProbe.loopCount,
+                          maxLoopDepth: profileProbe.maxLoopDepth,
+                          compileDurationMs: profileProbe.compileDurationMs,
+                          ...(profileProbe.ort !== undefined ? { ort: profileProbe.ort } : {}),
+                      }
+                    : existingOpByType.get(o.opType)?.probe;
+
             return {
                 opType: o.opType,
                 ...(o.category !== undefined ? { category: o.category } : {}),
@@ -270,6 +305,7 @@ function serializeProfile(
                 hasTreeSvg: fs.existsSync(path.join(outDir, "trees", `${o.opType}.svg`)),
                 approxRoots: computeApproxRoots(o.opType),
                 ...(models !== undefined ? { models } : {}),
+                ...(probe !== undefined ? { probe } : {}),
             };
         });
 
@@ -353,6 +389,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
             ctx.cgraReport,
             ctx.outDir,
             profiles["scalar-cgra"],
+            ctx.operatorProbes,
         );
     }
     if (ctx.dspReport) {
@@ -360,6 +397,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
             ctx.dspReport,
             ctx.outDir,
             profiles["vector-dsp"],
+            ctx.operatorProbes,
         );
     }
 
@@ -381,6 +419,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
 
     const lineage = ctx.lineageData ?? existing.lineage;
     const walkthroughs = ctx.walkthroughs ?? existing.walkthroughs;
+    const zoo = ctx.zooData ?? existing.zoo;
 
     const bundle: AtlasWebBundle = {
         schemaVersion: 1,
@@ -389,6 +428,7 @@ export function exportAtlasWebBundle(ctx: AnalysisContext): void {
         showcases,
         ...(lineage !== undefined ? { lineage } : {}),
         ...(walkthroughs !== undefined ? { walkthroughs } : {}),
+        ...(zoo !== undefined ? { zoo } : {}),
     };
 
     fs.writeFileSync(jsonPath, JSON.stringify(bundle, null, 2), "utf8");

@@ -11,6 +11,7 @@ const state = {
     opLevelFilter: "all",
     benchSearch: "",
     benchSort: "loops",
+    zooDomainFilter: "all",
     activeMapKey: "fullAtlasSvg",
     /** Shared Reference Model filter across Targets / Optimizations / Schedules */
     modelFilter: "all",
@@ -102,6 +103,7 @@ function applyHashToState() {
         "history",
         "operators",
         "benchmarks",
+        "zoo",
         "maps",
         "model",
     ];
@@ -192,6 +194,29 @@ function formatOrtBadge(ort) {
         return `<span class="badge badge-pass">PASS Δ=${esc(diff)}</span>`;
     }
     return `<span class="badge badge-fail" title="${esc(ort.message)}">FAIL</span>`;
+}
+
+function formatSpeedupBadge(ratio) {
+    if (typeof ratio !== "number" || !Number.isFinite(ratio)) return "";
+    const cls = ratio >= 1.05 ? "badge-pass" : ratio >= 0.85 ? "badge-info" : "badge-warn";
+    return `<span class="badge ${cls}">${ratio.toFixed(2)}×</span>`;
+}
+
+function formatOrtRuntimeSingle(rt) {
+    if (!rt) return `<span style="color:var(--text-muted)">—</span>`;
+    return `<code style="font-size:0.76rem">${rt.beforeMedianMs.toFixed(2)}→${rt.afterMedianMs.toFixed(2)} ms</code> ${formatSpeedupBadge(rt.speedupRatio)}`;
+}
+
+function formatOrtRuntimeDual(ort) {
+    if (!ort || ort.status === "skipped") return `<span style="color:var(--text-muted)">—</span>`;
+    const lines = [];
+    if (ort.runtimeDisabled) {
+        lines.push(`<div><span style="font-size:0.72rem;color:var(--text-muted)">off:</span> ${formatOrtRuntimeSingle(ort.runtimeDisabled)}</div>`);
+    }
+    if (ort.runtimeAll) {
+        lines.push(`<div><span style="font-size:0.72rem;color:var(--text-muted)">all:</span> ${formatOrtRuntimeSingle(ort.runtimeAll)}</div>`);
+    }
+    return lines.length > 0 ? lines.join("") : `<span style="color:var(--text-muted)">—</span>`;
 }
 
 function formatStatusBadge(status) {
@@ -463,10 +488,20 @@ function renderExperimentCard(exp) {
     const baseOps = Math.max(1, exp.baselineMetrics.totalOps);
     const maxVariantOps = Math.max(baseOps, ...exp.variants.map((v) => v.metrics?.totalOps ?? 0));
 
-    const exportHeaders = ["Configuration", "Total Ops", "Loops", "Max Depth", "Compile ms", "Leaks", "ORT"];
+    const exportHeaders = [
+        "Configuration",
+        "Total Ops",
+        "Loops",
+        "Max Depth",
+        "Compile ms",
+        "Leaks",
+        "ORT",
+        "ORT off (ms)",
+        "ORT all (ms)",
+    ];
     const exportRows = exp.variants.map((v) =>
         v.error
-            ? [v.label, "ERROR", "-", "-", "-", "-", "FAIL"]
+            ? [v.label, "ERROR", "-", "-", "-", "-", "FAIL", "-", "-"]
             : [
                   v.label,
                   v.metrics.totalOps,
@@ -477,6 +512,12 @@ function renderExperimentCard(exp) {
                   v.ort?.status === "pass"
                       ? `PASS (${v.ort.maxDiff === 0 ? "0" : Number(v.ort.maxDiff).toExponential(1)})`
                       : (v.ort?.status ?? "-"),
+                  v.ort?.runtimeDisabled
+                      ? `${v.ort.runtimeDisabled.beforeMedianMs.toFixed(2)}->${v.ort.runtimeDisabled.afterMedianMs.toFixed(2)} (${v.ort.runtimeDisabled.speedupRatio.toFixed(2)}x)`
+                      : "-",
+                  v.ort?.runtimeAll
+                      ? `${v.ort.runtimeAll.beforeMedianMs.toFixed(2)}->${v.ort.runtimeAll.afterMedianMs.toFixed(2)} (${v.ort.runtimeAll.speedupRatio.toFixed(2)}x)`
+                      : "-",
               ],
     );
     const exportBtns = registerExportTable(`exp_${exp.id}`, exp.title, exportHeaders, exportRows);
@@ -491,7 +532,7 @@ function renderExperimentCard(exp) {
     const rowsHtml = exp.variants
         .map((v) => {
             if (v.error) {
-                return `<tr><td><strong>${esc(v.label)}</strong></td><td colspan="6"><span class="badge badge-fail">ERROR: ${esc(v.error)}</span></td></tr>`;
+                return `<tr><td><strong>${esc(v.label)}</strong></td><td colspan="7"><span class="badge badge-fail">ERROR: ${esc(v.error)}</span></td></tr>`;
             }
             const deltaPct = Math.round(((v.metrics.totalOps - baseOps) / baseOps) * 100);
             const sign = deltaPct > 0 ? "+" : "";
@@ -511,6 +552,7 @@ function renderExperimentCard(exp) {
                     <td><code>${v.compileDurationMs.toFixed(1)} ms</code></td>
                     <td>${leaksHtml}</td>
                     <td>${formatOrtBadge(v.ort)}</td>
+                    <td style="white-space:nowrap">${formatOrtRuntimeDual(v.ort)}</td>
                     <td style="white-space:nowrap">${svgBtn} ${makeNetronLinks(v.onnxPath)}</td>
                 </tr>`;
         })
@@ -605,6 +647,7 @@ function renderExperimentCard(exp) {
                             <th>Compile Time</th>
                             <th>Leaks</th>
                             <th>ORT Equivalence</th>
+                            <th>ORT Runtime (off / all)</th>
                             <th>Artifacts</th>
                         </tr>
                     </thead>
@@ -1267,12 +1310,19 @@ function renderOperatorsTab(profile) {
                     ? `${Math.round(op.bestScalarComputeRatio * 100)}%`
                     : "—";
             const modelDot = op.models?.before ? `<span class="badge badge-pass" title="Isolated .onnx models available">.onnx</span>` : "";
+            const rt = op.probe?.ort?.runtimeDisabled;
+            const rtCell = rt
+                ? `<code style="font-size:0.75rem">${rt.beforeMedianMs.toFixed(2)}→${rt.afterMedianMs.toFixed(2)}ms</code>`
+                : op.probe
+                  ? `<code style="font-size:0.75rem">${op.probe.compileDurationMs.toFixed(1)}ms</code>`
+                  : `<span style="color:var(--text-muted)">—</span>`;
             return `
                 <tr class="clickable" data-select-op="${esc(op.opType)}" ${activeStyle}>
                     <td><code>${esc(op.opType)}</code> ${modelDot}</td>
                     <td>${lvl}</td>
                     <td>${formatStatusBadge(op.status)}</td>
                     <td>${ratio}</td>
+                    <td>${rtCell}</td>
                     <td>${op.directRecipes.length}</td>
                 </tr>`;
         })
@@ -1292,6 +1342,42 @@ function renderOperatorsTab(profile) {
                 : `<tr><td colspan="5" style="color:var(--text-muted)">No direct recipes (native primitive or gap)</td></tr>`;
 
         const m = detailOp.models;
+        const p = detailOp.probe;
+        const probeBox = p
+            ? `
+            <div class="diff-box" style="margin:0 0 0.9rem">
+                <div style="font-size:0.8rem;font-weight:700;margin-bottom:0.4rem">
+                    Micro-Probe Telemetry (<code>${esc(profile.name)}</code> · ORT <code>graphOptimizationLevel: "disabled"</code>)
+                </div>
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.45rem">
+                    Synthetic inputs: ${p.inputShapes?.length ? p.inputShapes.map((s) => `<code>${esc(s)}</code>`).join(", ") : "none"}
+                    · <em>Note: tiny probe shapes reflect JS↔WASM boundary overhead alongside op execution.</em>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ops (Before → After)</th>
+                                <th>Loops</th>
+                                <th>Compile Time</th>
+                                <th>ORT Check</th>
+                                <th>ORT Latency (Before → After)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>${p.beforeOps} → <strong>${p.totalOps}</strong></td>
+                                <td>${p.loopCount > 0 ? `<strong>${p.loopCount}</strong> (d=${p.maxLoopDepth})` : "0"}</td>
+                                <td><code>${p.compileDurationMs.toFixed(1)} ms</code></td>
+                                <td>${formatOrtBadge(p.ort)}</td>
+                                <td>${formatOrtRuntimeSingle(p.ort?.runtimeDisabled)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>`
+            : "";
+
         const modelsBox = m
             ? `
             <div class="diff-box" style="margin:0 0 0.9rem">
@@ -1357,6 +1443,7 @@ function renderOperatorsTab(profile) {
                     Category: <strong>${esc(detailOp.category ?? "—")}</strong> · Max Depth: <strong>${detailOp.maxLoweringDepth}</strong> · Readiness: <strong>${esc(detailOp.scalarReadiness ?? "—")}</strong>
                     ${detailOp.approxRoots?.length ? `<br/>Approx Roots: ${detailOp.approxRoots.map((r) => `<code>${esc(r)}</code>`).join(", ")}` : ""}
                 </p>
+                ${probeBox}
                 ${modelsBox}
                 <div class="table-wrap" style="margin-bottom:0.9rem">
                     <table>
@@ -1388,7 +1475,7 @@ function renderOperatorsTab(profile) {
         <div class="operator-layout">
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Operator</th><th>Level</th><th>Status</th><th>0D Ratio</th><th>Recipes</th></tr></thead>
+                    <thead><tr><th>Operator</th><th>Level</th><th>Status</th><th>0D Ratio</th><th>ORT (off)</th><th>Recipes</th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
             </div>
@@ -1413,18 +1500,37 @@ function renderBenchmarksTab(profile) {
             return b.loopCount - a.loopCount || b.totalOps - a.totalOps;
         });
 
-    const benchHeaders = ["Operator", "Status", "Fused Loops", "Max Depth", "Unfused Loops", "0D Compute", "Infra Ops", "Total Ops", "Leaks"];
-    const benchExportRows = filtered.map((b) => [
-        b.opType,
-        b.succeeded ? "PASS" : "FAIL",
-        b.loopCount,
-        b.maxLoopDepth,
-        b.unfusedLoopCount ?? "-",
-        b.scalarComputeCount,
-        b.indexingScalarCount + b.controlMemoryViewCount,
-        b.totalOps,
-        (b.unloweredNonNativeOps ?? []).join(", ") || "None",
-    ]);
+    const opProbeByType = new Map((profile.operators ?? []).map((o) => [o.opType, o.probe]));
+    const benchHeaders = [
+        "Operator",
+        "Status",
+        "Fused Loops",
+        "Max Depth",
+        "Unfused Loops",
+        "0D Compute",
+        "Infra Ops",
+        "Total Ops",
+        "Compile ms",
+        "ORT off (ms)",
+        "Leaks",
+    ];
+    const benchExportRows = filtered.map((b) => {
+        const pr = opProbeByType.get(b.opType);
+        const rt = pr?.ort?.runtimeDisabled;
+        return [
+            b.opType,
+            b.succeeded ? "PASS" : "FAIL",
+            b.loopCount,
+            b.maxLoopDepth,
+            b.unfusedLoopCount ?? "-",
+            b.scalarComputeCount,
+            b.indexingScalarCount + b.controlMemoryViewCount,
+            b.totalOps,
+            b.compileDurationMs !== undefined ? b.compileDurationMs.toFixed(1) : "-",
+            rt ? `${rt.beforeMedianMs.toFixed(2)}->${rt.afterMedianMs.toFixed(2)} (${rt.speedupRatio.toFixed(2)}x)` : "-",
+            (b.unloweredNonNativeOps ?? []).join(", ") || "None",
+        ];
+    });
     const benchExportBtns = registerExportTable(
         `bench_${profile.name}`,
         `ONNX-Flow End-to-End Benchmarks (${profile.name})`,
@@ -1442,6 +1548,11 @@ function renderBenchmarksTab(profile) {
                 const variants = (b.variants ?? [])
                     .map((v) => `<code>${esc(v.label)}</code>: ${v.loopCount}L, ${v.totalOps} ops`)
                     .join("<br>");
+                const pr = opProbeByType.get(b.opType);
+                const compileCell =
+                    b.compileDurationMs !== undefined
+                        ? `<code>${b.compileDurationMs.toFixed(1)} ms</code>`
+                        : "—";
                 return `
                     <tr>
                         <td><code>${esc(b.opType)}</code></td>
@@ -1451,6 +1562,8 @@ function renderBenchmarksTab(profile) {
                         <td>${b.scalarComputeCount}</td>
                         <td>${b.indexingScalarCount + b.controlMemoryViewCount}</td>
                         <td><strong>${b.totalOps}</strong></td>
+                        <td>${compileCell}</td>
+                        <td style="white-space:nowrap">${formatOrtRuntimeSingle(pr?.ort?.runtimeDisabled)}</td>
                         <td>${leaks}</td>
                         <td style="font-size:0.78rem">${variants || "—"}</td>
                     </tr>`;
@@ -1465,7 +1578,7 @@ function renderBenchmarksTab(profile) {
                 <h2>Multi-Op &amp; Dynamic-Shape Scenarios (<code>${esc(profile.name)}</code>)</h2>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>Scenario</th><th>Status</th><th>Fused Loops</th><th>Unfused</th><th>0D Compute</th><th>Infra Ops</th><th>Total Ops</th><th>Leaks</th><th>Mode / Schedule Deltas</th></tr></thead>
+                        <thead><tr><th>Scenario</th><th>Status</th><th>Fused Loops</th><th>Unfused</th><th>0D Compute</th><th>Infra Ops</th><th>Total Ops</th><th>Compile</th><th>ORT (off)</th><th>Leaks</th><th>Mode / Schedule Deltas</th></tr></thead>
                         <tbody>${renderRows(scenarios)}</tbody>
                     </table>
                 </div>
@@ -1489,11 +1602,240 @@ function renderBenchmarksTab(profile) {
             </div>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Operator</th><th>Status</th><th>Fused Loops</th><th>Unfused</th><th>0D Compute</th><th>Infra Ops</th><th>Total Ops</th><th>Leaks</th><th>Mode / Schedule Deltas</th></tr></thead>
+                    <thead><tr><th>Operator</th><th>Status</th><th>Fused Loops</th><th>Unfused</th><th>0D Compute</th><th>Infra Ops</th><th>Total Ops</th><th>Compile</th><th>ORT (off)</th><th>Leaks</th><th>Mode / Schedule Deltas</th></tr></thead>
                     <tbody>${renderRows(filtered)}</tbody>
                 </table>
             </div>
         </section>`;
+}
+
+// =========================================================================
+// Model Zoo Benchmark Tab (Real-World ONNX Models + Dual-Mode ORT Runtime)
+// =========================================================================
+function renderZooTab() {
+    const zoo = state.data.zoo;
+    if (!zoo || !Array.isArray(zoo.models) || zoo.models.length === 0) {
+        return `
+            <section class="card">
+                <h2>Real-World ONNX Model Zoo Benchmarks</h2>
+                <p class="section-desc">
+                    No Model Zoo results are bundled in <code>data/atlas.json</code> yet. Run
+                    <code>npm run zoo</code> (smoke tier) or <code>npm run zoo:standard</code> to download
+                    verified ONNX models, compile them across target profiles, and measure dual-mode ORT runtimes.
+                </p>
+            </section>`;
+    }
+
+    const models = zoo.models;
+    const domains = [...new Set(models.map((m) => m.domain))].sort((a, b) => a.localeCompare(b));
+    const filtered =
+        state.zooDomainFilter === "all"
+            ? models
+            : models.filter((m) => m.domain === state.zooDomainFilter);
+
+    const okModels = models.filter((m) => !m.error);
+    let ortChecked = 0;
+    let ortPassed = 0;
+    const optSpeedupsOff = [];
+    const residualSet = new Set();
+
+    for (const m of okModels) {
+        for (const v of m.variants ?? []) {
+            if (v.ort && v.ort.status !== "skipped") {
+                ortChecked++;
+                if (v.ort.status === "pass") ortPassed++;
+            }
+            if (v.id === "opt_only" && v.ort?.runtimeDisabled?.speedupRatio) {
+                optSpeedupsOff.push(v.ort.runtimeDisabled.speedupRatio);
+            }
+            if (v.id === "scalar_cgra") {
+                for (const r of v.residualNonNativeOps ?? []) residualSet.add(r);
+            }
+        }
+    }
+
+    const avgOptSpeedup =
+        optSpeedupsOff.length > 0
+            ? (optSpeedupsOff.reduce((a, b) => a + b, 0) / optSpeedupsOff.length).toFixed(2)
+            : "—";
+
+    const exportHeaders = [
+        "Model",
+        "Domain",
+        "Variant",
+        "Baseline Ops",
+        "After Ops",
+        "Loops",
+        "Native %",
+        "Compile (ms)",
+        "ORT Check",
+        "ORT off (ms)",
+        "ORT all (ms)",
+        "Residual Ops",
+    ];
+    const exportRows = [];
+    for (const m of filtered) {
+        for (const v of m.variants ?? []) {
+            exportRows.push([
+                m.name,
+                m.domain,
+                v.label,
+                m.baselineOps,
+                v.error ? "ERR" : v.totalOps,
+                v.error ? "-" : v.loopCount > 0 ? `${v.loopCount} (d=${v.maxLoopDepth})` : "0",
+                v.nativeCoveragePct !== undefined ? `${v.nativeCoveragePct.toFixed(1)}%` : "-",
+                v.error ? "-" : v.compileDurationMs.toFixed(1),
+                v.ort?.status ?? "skipped",
+                v.ort?.runtimeDisabled
+                    ? `${v.ort.runtimeDisabled.beforeMedianMs.toFixed(2)}->${v.ort.runtimeDisabled.afterMedianMs.toFixed(2)} (${v.ort.runtimeDisabled.speedupRatio.toFixed(2)}x)`
+                    : "-",
+                v.ort?.runtimeAll
+                    ? `${v.ort.runtimeAll.beforeMedianMs.toFixed(2)}->${v.ort.runtimeAll.afterMedianMs.toFixed(2)} (${v.ort.runtimeAll.speedupRatio.toFixed(2)}x)`
+                    : "-",
+                (v.residualNonNativeOps ?? []).join(", ") || "None",
+            ]);
+        }
+    }
+    const exportBtns = registerExportTable(
+        "model_zoo_all",
+        "ONNX-Flow Real-World Model Zoo Benchmark Suite",
+        exportHeaders,
+        exportRows,
+    );
+
+    const domainPills = [
+        `<button class="pill-btn ${state.zooDomainFilter === "all" ? "active" : ""}" data-zoo-domain="all">All Domains (${models.length})</button>`,
+        ...domains.map((d) => {
+            const cnt = models.filter((m) => m.domain === d).length;
+            return `<button class="pill-btn ${state.zooDomainFilter === d ? "active" : ""}" data-zoo-domain="${esc(d)}">${esc(d)} (${cnt})</button>`;
+        }),
+    ].join("");
+
+    const cardsHtml = filtered
+        .map((m) => {
+            const sizeMb = (m.sizeBytes / (1024 * 1024)).toFixed(2);
+            if (m.error) {
+                return `
+                    <section class="card">
+                        <h2>${esc(m.name)} <code>${esc(m.id)}</code></h2>
+                        <p><span class="badge badge-fail">ERROR: ${esc(m.error)}</span></p>
+                    </section>`;
+            }
+            const baseOps = Math.max(1, m.baselineOps);
+            const topBaseline = Object.entries(m.baselineOpCounts ?? {})
+                .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                .slice(0, 10)
+                .map(([op, cnt]) => `<span class="badge badge-muted"><code>${esc(op)}</code>×${cnt}</span>`)
+                .join(" ");
+
+            const rows = (m.variants ?? [])
+                .map((v) => {
+                    if (v.error) {
+                        return `<tr><td><strong>${esc(v.label)}</strong></td><td colspan="7"><span class="badge badge-fail">ERROR: ${esc(v.error)}</span></td></tr>`;
+                    }
+                    const deltaPct = Math.round(((v.totalOps - baseOps) / baseOps) * 100);
+                    const sign = deltaPct > 0 ? "+" : "";
+                    const pctCls = deltaPct < 0 ? "badge-pass" : deltaPct === 0 ? "badge-muted" : "badge-info";
+                    const covCell =
+                        v.nativeCoveragePct !== undefined
+                            ? `<span class="badge ${v.nativeCoveragePct >= 99.9 ? "badge-pass" : v.nativeCoveragePct >= 80 ? "badge-info" : "badge-warn"}">${v.nativeCoveragePct.toFixed(1)}%</span>`
+                            : `<span style="color:var(--text-muted)">—</span>`;
+                    const residualCell =
+                        v.targetProfile === undefined
+                            ? `<span style="color:var(--text-muted)">—</span>`
+                            : (v.residualNonNativeOps ?? []).length > 0
+                              ? v.residualNonNativeOps
+                                    .map((r) => `<span class="badge badge-warn">${esc(r)}</span>`)
+                                    .join(" ")
+                              : `<span class="badge badge-pass">None</span>`;
+                    return `
+                        <tr>
+                            <td><strong>${esc(v.label)}</strong></td>
+                            <td><strong>${v.totalOps}</strong> <span class="badge ${pctCls}">${sign}${deltaPct}%</span></td>
+                            <td>${v.loopCount > 0 ? `<strong>${v.loopCount}</strong> (d=${v.maxLoopDepth})` : "0"}</td>
+                            <td>${covCell}</td>
+                            <td><code>${v.compileDurationMs.toFixed(1)} ms</code></td>
+                            <td>${formatOrtBadge(v.ort)}</td>
+                            <td style="white-space:nowrap">${formatOrtRuntimeDual(v.ort)}</td>
+                            <td>${residualCell}</td>
+                        </tr>`;
+                })
+                .join("");
+
+            return `
+                <section class="card">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:0.55rem">
+                        <div>
+                            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.3rem">
+                                <span class="badge badge-info">${esc(m.domain)}</span>
+                                <span class="badge badge-purple">${esc(m.architecture)}</span>
+                                <span class="badge badge-muted">Opset ${m.originalOpset} · ${sizeMb} MB · tier: ${esc(m.tier)}</span>
+                            </div>
+                            <h2 style="margin:0">${esc(m.name)} <code style="font-size:0.88rem">${esc(m.id)}</code></h2>
+                        </div>
+                        <a class="btn-sm" href="${esc(m.sourceUrl)}" target="_blank" rel="noopener">↗ Model Source</a>
+                    </div>
+                    <p class="section-desc" style="margin-bottom:0.55rem">
+                        Inputs: ${m.inputShapes?.length ? m.inputShapes.map((s) => `<code>${esc(s)}</code>`).join(", ") : "—"}
+                        · Baseline: <strong>${m.baselineOps}</strong> ops across <strong>${m.baselineUniqueOpTypes}</strong> unique op types
+                    </p>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.75rem">${topBaseline}</div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Configuration</th>
+                                    <th>Ops (Δ)</th>
+                                    <th>Loops</th>
+                                    <th>Native %</th>
+                                    <th>Compile</th>
+                                    <th>ORT Check</th>
+                                    <th>ORT Runtime (off / all)</th>
+                                    <th>Residual Gaps</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rows}</tbody>
+                        </table>
+                    </div>
+                </section>`;
+        })
+        .join("");
+
+    const residualSummary =
+        residualSet.size > 0
+            ? [...residualSet]
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((r) => `<span class="badge badge-warn">${esc(r)}</span>`)
+                  .join(" ")
+            : `<span class="badge badge-pass">None — 100% lowered</span>`;
+
+    return `
+        <section class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+                <div>
+                    <h2>Real-World ONNX Model Zoo Benchmarks</h2>
+                    <p class="section-desc">
+                        Manifest-driven evaluation on externally authored ONNX models (tier: <code>${esc(zoo.tier)}</code>).
+                        ORT timing uses single-threaded WASM with warmup + adaptive median under both
+                        <code>graphOptimizationLevel: "disabled"</code> (isolates <code>onnx-flow</code>) and <code>"all"</code> (end-to-end ORT).
+                    </p>
+                </div>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                    ${exportBtns}
+                    <a class="btn-sm" href="./showcases/05_model_zoo.tex" download>⬇ .tex</a>
+                    <a class="btn-sm" href="./showcases/05_model_zoo.csv" download>⬇ .csv</a>
+                </div>
+            </div>
+            <div class="kpi-grid" style="margin:0.8rem 0">
+                <div class="kpi-card"><div class="kpi-val">${okModels.length}/${models.length}</div><div class="kpi-lbl">Real Models Evaluated</div></div>
+                <div class="kpi-card"><div class="kpi-val">${ortPassed}/${ortChecked}</div><div class="kpi-lbl">ORT Numerical Checks Passed</div></div>
+                <div class="kpi-card"><div class="kpi-val">${avgOptSpeedup}×</div><div class="kpi-lbl">Mean Opt-Only ORT Speedup (off)</div></div>
+                <div class="kpi-card"><div class="kpi-val">${residualSet.size}</div><div class="kpi-lbl">Unique Scalar-CGRA Residual Gaps</div></div>
+            </div>
+            <div style="font-size:0.82rem;margin-bottom:0.75rem"><strong>Scalar-CGRA Residual Gaps Across Zoo:</strong> ${residualSummary}</div>
+            <div class="pill-bar">${domainPills}</div>
+        </section>
+        ${cardsHtml}`;
 }
 
 let mapPanZoom = null;
@@ -1611,6 +1953,9 @@ function render() {
         case "benchmarks":
             html = renderBenchmarksTab(profile);
             break;
+        case "zoo":
+            html = renderZooTab();
+            break;
         case "model":
             html = renderShowcaseTab(
                 "model",
@@ -1701,6 +2046,12 @@ async function init() {
         const modelBtn = e.target.closest("[data-model-filter]");
         if (modelBtn) {
             state.modelFilter = modelBtn.dataset.modelFilter;
+            render();
+            return;
+        }
+        const zooDomainBtn = e.target.closest("[data-zoo-domain]");
+        if (zooDomainBtn) {
+            state.zooDomainFilter = zooDomainBtn.dataset.zooDomain;
             render();
             return;
         }

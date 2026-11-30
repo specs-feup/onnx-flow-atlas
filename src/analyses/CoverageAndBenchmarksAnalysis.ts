@@ -13,7 +13,14 @@ import { RecipeGraphAnalyzer } from "../RecipeGraphAnalyzer.js";
 import { DynamicProbeVerifier } from "../DynamicProbeVerifier.js";
 import { DotFormatter } from "../formatters/DotFormatter.js";
 import { MarkdownReporter } from "../formatters/MarkdownReporter.js";
-import { renderDotAndSvg, type AnalysisContext, type AnalysisModule } from "./types.js";
+import { buildDeterministicFeeds, verifyOnnxEquivalence } from "../showcase/OrtVerifier.js";
+import {
+    renderDotAndSvg,
+    type AnalysisContext,
+    type AnalysisModule,
+    type OperatorProbeRuntimeSummary,
+    type OperatorProfileProbeSummary,
+} from "./types.js";
 
 function ensureBaseCoverageLoaded(ctx: AnalysisContext): void {
     if (ctx.cgraReport && ctx.dspReport && ctx.recipes) return;
@@ -193,6 +200,9 @@ export const TreesAnalysis: AnalysisModule = {
         const verifier = new DynamicProbeVerifier();
         const opModelsRoot = path.join(ctx.outDir, "models", "operators");
         const MAX_OP_IR_SVG_OPS = 140;
+        const operatorProbes: Record<string, OperatorProbeRuntimeSummary> = {
+            ...(ctx.operatorProbes ?? {}),
+        };
 
         const maybeRenderOpSvg = async (g: OnnxGraph.Class, svgPath: string): Promise<boolean> => {
             if (!ctx.renderSvgs) return false;
@@ -217,56 +227,91 @@ export const TreesAnalysis: AnalysisModule = {
             let beforeSvgRel: string | undefined;
             let dspSvgRel: string | undefined;
             let cgraSvgRel: string | undefined;
+            let probeSummary: OperatorProbeRuntimeSummary | undefined;
 
             if (ctx.emitOpModels) {
                 const opModelDir = path.join(opModelsRoot, op);
                 try {
                     const beforeGraph = verifier.buildSyntheticGraphForOp(op);
-                    await exportGraphToOnnx(beforeGraph, path.join(opModelDir, "before.onnx"));
+                    const beforeMetrics = collectGraphMetrics(beforeGraph);
+                    const inputShapes = Array.from(beforeGraph.getTensorNodes())
+                        .filter((tn) => tn.type === "input")
+                        .map((tn) => `${tn.id}:[${(tn.shape as (number | string)[]).join("×")}]`);
+                    const beforeOnnxPath = path.join(opModelDir, "before.onnx");
+                    await exportGraphToOnnx(beforeGraph, beforeOnnxPath);
                     modelLinks.push(`[before.onnx](../models/operators/${op}/before.onnx)`);
                     if (await maybeRenderOpSvg(beforeGraph, path.join(opModelDir, "before.svg"))) {
                         beforeSvgRel = `../models/operators/${op}/before.svg`;
                     }
 
-                    const cgraGraph = verifier.buildSyntheticGraphForOp(op);
-                    new OnnxGraphTransformer({
-                        targetProfile: BUILTIN_PROFILES["scalar-cgra"],
-                    }).apply(cgraGraph, false);
-                    await exportGraphToOnnx(
-                        cgraGraph,
-                        path.join(opModelDir, "after_scalar_cgra.onnx"),
-                    );
-                    modelLinks.push(
-                        `[after_scalar_cgra.onnx](../models/operators/${op}/after_scalar_cgra.onnx)`,
-                    );
-                    if (
-                        await maybeRenderOpSvg(
-                            cgraGraph,
-                            path.join(opModelDir, "after_scalar_cgra.svg"),
-                        )
-                    ) {
-                        cgraSvgRel = `../models/operators/${op}/after_scalar_cgra.svg`;
-                    }
+                    const feeds = ctx.verifyOrt
+                        ? buildDeterministicFeeds(beforeGraph, `op_${op}`)
+                        : undefined;
 
-                    const dspGraph = verifier.buildSyntheticGraphForOp(op);
-                    new OnnxGraphTransformer({
-                        targetProfile: BUILTIN_PROFILES["vector-dsp"],
-                    }).apply(dspGraph, false);
-                    await exportGraphToOnnx(
-                        dspGraph,
-                        path.join(opModelDir, "after_vector_dsp.onnx"),
-                    );
-                    modelLinks.push(
-                        `[after_vector_dsp.onnx](../models/operators/${op}/after_vector_dsp.onnx)`,
-                    );
-                    if (
-                        await maybeRenderOpSvg(
-                            dspGraph,
-                            path.join(opModelDir, "after_vector_dsp.svg"),
-                        )
-                    ) {
-                        dspSvgRel = `../models/operators/${op}/after_vector_dsp.svg`;
-                    }
+                    const compileProfileProbe = async (
+                        profileKey: "scalar-cgra" | "vector-dsp",
+                        fileStem: string,
+                    ): Promise<{
+                        readonly summary: OperatorProfileProbeSummary;
+                        readonly svgRel?: string;
+                    }> => {
+                        const g = verifier.buildSyntheticGraphForOp(op);
+                        const rep = new OnnxGraphTransformer({
+                            targetProfile: BUILTIN_PROFILES[profileKey],
+                        }).applyWithReport(g, false);
+                        const afterMetrics = collectGraphMetrics(g);
+                        const afterOnnxPath = path.join(opModelDir, `${fileStem}.onnx`);
+                        await exportGraphToOnnx(g, afterOnnxPath);
+                        modelLinks.push(
+                            `[${fileStem}.onnx](../models/operators/${op}/${fileStem}.onnx)`,
+                        );
+                        let svgRel: string | undefined;
+                        if (await maybeRenderOpSvg(g, path.join(opModelDir, `${fileStem}.svg`))) {
+                            svgRel = `../models/operators/${op}/${fileStem}.svg`;
+                        }
+                        const ort =
+                            ctx.verifyOrt && feeds !== undefined
+                                ? await verifyOnnxEquivalence(
+                                      beforeOnnxPath,
+                                      afterOnnxPath,
+                                      feeds,
+                                      {
+                                          tol: 1e-2,
+                                          optLevels: ["disabled"],
+                                          warmupRuns: 1,
+                                          maxIterations: 5,
+                                          timeBudgetMs: 120,
+                                      },
+                                  )
+                                : undefined;
+                        return {
+                            summary: {
+                                totalOps: afterMetrics.totalOps,
+                                loopCount: afterMetrics.loopCount,
+                                maxLoopDepth: afterMetrics.maxLoopDepth,
+                                compileDurationMs: Number(
+                                    rep.passReport.totalDurationMs.toFixed(2),
+                                ),
+                                ...(ort !== undefined ? { ort } : {}),
+                            },
+                            ...(svgRel !== undefined ? { svgRel } : {}),
+                        };
+                    };
+
+                    const cgraProbe = await compileProfileProbe("scalar-cgra", "after_scalar_cgra");
+                    cgraSvgRel = cgraProbe.svgRel;
+
+                    const dspProbe = await compileProfileProbe("vector-dsp", "after_vector_dsp");
+                    dspSvgRel = dspProbe.svgRel;
+
+                    probeSummary = {
+                        opType: op,
+                        inputShapes,
+                        beforeOps: beforeMetrics.totalOps,
+                        scalarCgra: cgraProbe.summary,
+                        vectorDsp: dspProbe.summary,
+                    };
+                    operatorProbes[op] = probeSummary;
                 } catch {
                     // Non-fatal: some synthetic edge-case ops may not export cleanly
                 }
@@ -274,6 +319,42 @@ export const TreesAnalysis: AnalysisModule = {
 
             const opInfo = cgraReport.operators.get(op)!;
             if (opInfo.atlasDetail) {
+                const probeSection: string[] = [];
+                if (probeSummary !== undefined) {
+                    const fmtRow = (
+                        label: string,
+                        s?: OperatorProfileProbeSummary,
+                    ): string | undefined => {
+                        if (s === undefined) return undefined;
+                        const rt = s.ort?.runtimeDisabled;
+                        const rtStr =
+                            rt !== undefined
+                                ? `${rt.beforeMedianMs.toFixed(2)} → ${rt.afterMedianMs.toFixed(2)} ms (${rt.speedupRatio.toFixed(2)}×)`
+                                : "—";
+                        const ortStr =
+                            s.ort === undefined
+                                ? "—"
+                                : s.ort.status === "pass"
+                                  ? `PASS (Δ=${s.ort.maxDiff === 0 ? "0" : (s.ort.maxDiff ?? 0).toExponential(1)})`
+                                  : `FAIL (${s.ort.message ?? "err"})`;
+                        return `| \`${label}\` | ${probeSummary.beforeOps} → **${s.totalOps}** | ${s.loopCount} (d=${s.maxLoopDepth}) | ${s.compileDurationMs.toFixed(1)} ms | ${ortStr} | ${rtStr} |`;
+                    };
+                    const probeRows = [
+                        fmtRow("scalar-cgra", probeSummary.scalarCgra),
+                        fmtRow("vector-dsp", probeSummary.vectorDsp),
+                    ].filter((r): r is string => r !== undefined);
+                    if (probeRows.length > 0) {
+                        probeSection.push(
+                            ``,
+                            `## Isolated Micro-Probe Telemetry (ORT \`graphOptimizationLevel: "disabled"\`)`,
+                            `- **Synthetic Inputs:** ${probeSummary.inputShapes.map((s) => `\`${s}\``).join(", ") || "none"}`,
+                            ``,
+                            `| Target Profile | Ops (Before → After) | Loops | Compile Time | ORT Equivalence | ORT Latency (Before → After) |`,
+                            `| :--- | :---: | :---: | :---: | :---: | :--- |`,
+                            ...probeRows,
+                        );
+                    }
+                }
                 const irSection: string[] = [];
                 if (
                     beforeSvgRel !== undefined &&
@@ -296,6 +377,7 @@ export const TreesAnalysis: AnalysisModule = {
                         : []),
                     ``,
                     `![${op} Lowering Tree](./${op}.svg)`,
+                    ...probeSection,
                     ...irSection,
                     ``,
                     ...MarkdownReporter.renderOperatorDetail(opInfo.atlasDetail),
@@ -303,5 +385,6 @@ export const TreesAnalysis: AnalysisModule = {
                 fs.writeFileSync(path.join(treesDir, `${op}.md`), mdLines.join("\n"), "utf8");
             }
         }
+        ctx.operatorProbes = operatorProbes;
     },
 };

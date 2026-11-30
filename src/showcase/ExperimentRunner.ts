@@ -204,7 +204,13 @@ export async function runExperiment(
                         beforeOnnxPath,
                         variantOnnxPath,
                         feeds,
-                        spec.ortTol ?? 1e-2,
+                        {
+                            tol: spec.ortTol ?? 1e-2,
+                            optLevels: ["disabled", "all"],
+                            warmupRuns: 2,
+                            maxIterations: 8,
+                            timeBudgetMs: 250,
+                        },
                     );
                 } else if (config.verifyOrt) {
                     ortResult = { status: "skipped" };
@@ -255,7 +261,27 @@ function formatOrtBadge(ort?: OrtVerificationResult): string {
                 : "ok";
         return `PASS (\`Δ=${diffStr}\`)`;
     }
-    return `FAIL (${ort.message ?? "error"})`;
+    const cleanMsg = (ort.message ?? "error").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+    const shortMsg = cleanMsg.length > 140 ? `${cleanMsg.slice(0, 139)}…` : cleanMsg;
+    return `FAIL (${shortMsg})`;
+}
+
+function formatOrtRuntime(ort?: OrtVerificationResult): string {
+    if (!ort || ort.status === "skipped") return "—";
+    const parts: string[] = [];
+    if (ort.runtimeDisabled !== undefined) {
+        const r = ort.runtimeDisabled;
+        parts.push(
+            `off: ${r.beforeMedianMs.toFixed(2)}→${r.afterMedianMs.toFixed(2)}ms (${r.speedupRatio.toFixed(2)}×)`,
+        );
+    }
+    if (ort.runtimeAll !== undefined) {
+        const r = ort.runtimeAll;
+        parts.push(
+            `all: ${r.beforeMedianMs.toFixed(2)}→${r.afterMedianMs.toFixed(2)}ms (${r.speedupRatio.toFixed(2)}×)`,
+        );
+    }
+    return parts.length > 0 ? parts.join(" · ") : "—";
 }
 
 function formatOpSummary(opCounts: Readonly<Record<string, number>>): string {
@@ -282,15 +308,15 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         ``,
         `- **Baseline Graph:** **${baselineMetrics.totalOps}** ops (${formatOpSummary(baselineMetrics.opCountsByType)})${result.beforeOnnxRelPath !== undefined && result.beforeOnnxRelPath.length > 0 ? ` · [Open baseline \`.onnx\` (Netron)](${result.beforeOnnxRelPath})` : ""}`,
         ``,
-        `| Configuration | Total Ops | Loops (Max Depth) | Compile Time | Non-Native Leaks | ORT Equivalence | Top Emitted Ops | Artifacts |`,
-        `| :--- | :---: | :---: | :---: | :--- | :---: | :--- | :---: |`,
+        `| Configuration | Total Ops | Loops (Max Depth) | Compile Time | Non-Native Leaks | ORT Equivalence | ORT Runtime (off / all) | Top Emitted Ops | Artifacts |`,
+        `| :--- | :---: | :---: | :---: | :--- | :---: | :--- | :--- | :---: |`,
     ];
 
     const baseOps = Math.max(1, baselineMetrics.totalOps);
     for (const r of result.variants) {
         if (r.error !== undefined) {
             lines.push(
-                `| **${r.variant.label}** | ERROR | — | — | — | FAIL | \`${r.error}\` | — |`,
+                `| **${r.variant.label}** | ERROR | — | — | — | FAIL | — | \`${r.error}\` | — |`,
             );
             continue;
         }
@@ -307,6 +333,7 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
                 ? r.nonNativeLeaks.map((l) => `\`${l}\``).join(", ")
                 : "None";
         const ortCell = formatOrtBadge(r.ort);
+        const ortRuntimeCell = formatOrtRuntime(r.ort);
         const topOpsCell = formatOpSummary(r.metrics.opCountsByType);
         const artifactLinks: string[] = [];
         if (r.svgRelPath !== undefined && r.svgRelPath.length > 0) {
@@ -318,7 +345,7 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         const artifactCell = artifactLinks.join(" · ") || "—";
 
         lines.push(
-            `| **${r.variant.label}** | ${opsCell} | ${loopsCell} | ${timeCell} | ${leaksCell} | ${ortCell} | ${topOpsCell} | ${artifactCell} |`,
+            `| **${r.variant.label}** | ${opsCell} | ${loopsCell} | ${timeCell} | ${leaksCell} | ${ortCell} | ${ortRuntimeCell} | ${topOpsCell} | ${artifactCell} |`,
         );
     }
 

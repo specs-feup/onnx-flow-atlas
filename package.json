@@ -17,6 +17,7 @@
     "files": [
         "out/src/",
         "web/",
+        "models/",
         "package.json",
         "README.md",
         "CHANGELOG.md",
@@ -51,6 +52,9 @@
         "snapshot": "npm run build && node out/src/index.js",
         "snapshot:fast": "npm run build && node out/src/snapshot.js atlas --fast",
         "snapshot:all": "npm run build && node out/src/snapshot.js atlas",
+        "snapshot:pages": "npm run build && node out/src/snapshot.js atlas --fast && node out/src/snapshot.js atlas --only zoo --zooTier smoke",
+        "zoo": "npm run build && node out/src/snapshot.js atlas --only zoo",
+        "zoo:standard": "npm run build && node out/src/snapshot.js atlas --only zoo --zooTier standard",
         "web": "npm run build && node out/src/web/serve.js atlas",
         "prepare": "husky install || true",
         "prepublishOnly": "npm run clean && npm run build && npm run typecheck && npm run lint:check && npm run test:unit"

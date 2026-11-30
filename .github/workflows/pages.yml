@@ -34,8 +34,16 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Generate Atlas Snapshot & Web Observatory
-        run: npm run snapshot:fast
+      - name: Cache ONNX Model Zoo fixtures
+        uses: actions/cache@v4
+        with:
+          path: .cache/zoo
+          key: onnx-zoo-${{ runner.os }}-${{ hashFiles('models/zoo-manifest.json') }}
+          restore-keys: |
+            onnx-zoo-${{ runner.os }}-
+
+      - name: Generate Atlas Snapshot, Model Zoo & Web Observatory
+        run: npm run snapshot:pages
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

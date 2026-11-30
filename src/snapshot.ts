@@ -8,6 +8,7 @@ import {
     type AnalysisContext,
     type AnalysisModule,
     type AnalysisModuleId,
+    type ZooModelTier,
 } from "./analyses/types.js";
 import {
     CoverageAnalysis,
@@ -19,6 +20,7 @@ import { OptimizationsAnalysis } from "./analyses/OptimizationsAnalysis.js";
 import { SchedulesAnalysis } from "./analyses/SchedulesAnalysis.js";
 import { LineageAnalysis } from "./analyses/LineageAnalysis.js";
 import { ModelAnalysis } from "./analyses/ModelAnalysis.js";
+import { ZooAnalysis } from "./analyses/ZooAnalysis.js";
 import { exportAtlasWebBundle } from "./web/AtlasDataExporter.js";
 import { resolveAllowedPath } from "./utils/safePath.js";
 
@@ -30,6 +32,7 @@ const MODULE_REGISTRY: Record<AnalysisModuleId, AnalysisModule> = {
     lineage: LineageAnalysis,
     benchmarks: BenchmarksAnalysis,
     trees: TreesAnalysis,
+    zoo: ZooAnalysis,
     model: ModelAnalysis,
 };
 
@@ -44,6 +47,11 @@ export interface SnapshotRunOptions {
     readonly renderSvgs?: boolean;
     readonly opsFilter?: readonly string[];
     readonly customModelPath?: string;
+    readonly zooTier?: ZooModelTier | "all";
+    readonly zooModels?: readonly string[];
+    readonly zooCacheDir?: string;
+    readonly zooManifestPath?: string;
+    readonly zooOffline?: boolean;
 }
 
 function resolveSelectedModules(options: SnapshotRunOptions): AnalysisModuleId[] {
@@ -70,6 +78,7 @@ function resolveSelectedModules(options: SnapshotRunOptions): AnalysisModuleId[]
         "optimizations",
         "schedules",
         "lineage",
+        "zoo",
         "model",
         "benchmarks",
         "trees",
@@ -106,6 +115,12 @@ function discoverExistingShowcases(
             summary:
                 "Per-node history graphs, `canUndoNode`/`undoNode` selective rollback, reversible `ConvBnFoldingPass`, and `GraphPartitioner` head/tail SVGs + `.onnx` exports.",
         },
+        {
+            file: "05_model_zoo.md",
+            title: "Real-World ONNX Model Zoo Benchmarks",
+            summary:
+                "Manifest-driven real-world ONNX models across vision, audio, and NLP — measuring compilation coverage, residual gaps, dual-mode ORT runtime, and LaTeX/CSV exports.",
+        },
     ];
 
     const out: Array<{ title: string; relPath: string; summary: string }> = [];
@@ -117,7 +132,7 @@ function discoverExistingShowcases(
             out.push({ title: k.title, relPath: `showcases/${k.file}`, summary: k.summary });
         }
     }
-    for (const entry of fs.readdirSync(showcasesDir).sort()) {
+    for (const entry of fs.readdirSync(showcasesDir).sort((a, b) => a.localeCompare(b))) {
         if (entry.startsWith("model_") && entry.endsWith(".md")) {
             out.push({
                 title: `Custom Model Diagnostic (\`${entry.replace(/^model_/, "").replace(/\.md$/, "")}\`)`,
@@ -324,6 +339,11 @@ export async function generateFullSnapshot(
         renderSvgs: opts.renderSvgs ?? true,
         ...(opts.opsFilter !== undefined ? { opsFilter: opts.opsFilter } : {}),
         ...(opts.customModelPath !== undefined ? { customModelPath: opts.customModelPath } : {}),
+        ...(opts.zooTier !== undefined ? { zooTier: opts.zooTier } : {}),
+        ...(opts.zooModels !== undefined ? { zooModels: opts.zooModels } : {}),
+        ...(opts.zooCacheDir !== undefined ? { zooCacheDir: opts.zooCacheDir } : {}),
+        ...(opts.zooManifestPath !== undefined ? { zooManifestPath: opts.zooManifestPath } : {}),
+        ...(opts.zooOffline !== undefined ? { zooOffline: opts.zooOffline } : {}),
         showcaseLinks: [],
         showcaseExperiments: {},
     };
@@ -379,6 +399,26 @@ async function runFromCli(): Promise<void> {
         .option("model", {
             describe: "Path to a custom .onnx (or .json) model to diagnose",
             type: "string",
+        })
+        .option("zooTier", {
+            describe:
+                "Model Zoo tier to evaluate when running the `zoo` module (smoke|standard|all)",
+            choices: ["smoke", "standard", "heavy", "all"] as const,
+            default: "smoke" as const,
+        })
+        .option("zooModels", {
+            describe:
+                "Comma-separated manifest model IDs for the `zoo` module (e.g., mnist-12,bert-tiny)",
+            type: "string",
+        })
+        .option("zooCache", {
+            describe: "Directory for cached Model Zoo .onnx files (default: .cache/zoo)",
+            type: "string",
+        })
+        .option("zooOffline", {
+            describe: "Refuse network downloads and use cached Model Zoo files only",
+            type: "boolean",
+            default: false,
         })
         .option("emitOnnx", {
             describe: "Export before/after Netron-ready .onnx models for showcases",
@@ -436,6 +476,14 @@ async function runFromCli(): Promise<void> {
                   .filter(Boolean)
             : undefined;
 
+    const zooModels =
+        argv.zooModels !== undefined && argv.zooModels.length > 0
+            ? argv.zooModels
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : undefined;
+
     await generateFullSnapshot({
         outDir: argv.out ?? positionalOut ?? "atlas",
         ...(only !== undefined ? { only } : {}),
@@ -447,6 +495,10 @@ async function runFromCli(): Promise<void> {
         renderSvgs: argv.svgs,
         ...(opsFilter !== undefined ? { opsFilter } : {}),
         ...(argv.model !== undefined ? { customModelPath: argv.model } : {}),
+        zooTier: argv.zooTier,
+        ...(zooModels !== undefined ? { zooModels } : {}),
+        ...(argv.zooCache !== undefined ? { zooCacheDir: argv.zooCache } : {}),
+        zooOffline: argv.zooOffline,
     });
 }
 
