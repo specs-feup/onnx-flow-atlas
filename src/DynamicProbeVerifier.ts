@@ -894,6 +894,20 @@ export class DynamicProbeVerifier {
                 outShape = [4, 6];
                 outDtype = DataType.INT32;
                 break;
+            case "QLinearAdd":
+                inputs = [
+                    makeInput("A", DataType.UINT8, [2, 4]),
+                    builder.createConstant("a_scale", makeTensorProto(DataType.FLOAT, [], [0.1])),
+                    builder.createConstant("a_zp", makeTensorProto(DataType.UINT8, [], [0])),
+                    makeInput("B", DataType.UINT8, [2, 4]),
+                    builder.createConstant("b_scale", makeTensorProto(DataType.FLOAT, [], [0.1])),
+                    builder.createConstant("b_zp", makeTensorProto(DataType.UINT8, [], [0])),
+                    builder.createConstant("c_scale", makeTensorProto(DataType.FLOAT, [], [0.1])),
+                    builder.createConstant("c_zp", makeTensorProto(DataType.UINT8, [], [0])),
+                ];
+                outShape = [2, 4];
+                outDtype = DataType.UINT8;
+                break;
             case "QLinearMatMul":
                 inputs = [
                     makeInput("A", DataType.UINT8, [4, 8]),

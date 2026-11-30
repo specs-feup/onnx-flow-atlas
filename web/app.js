@@ -193,7 +193,13 @@ function formatOrtBadge(ort) {
                 : "ok";
         return `<span class="badge badge-pass">PASS Δ=${esc(diff)}</span>`;
     }
-    return `<span class="badge badge-fail" title="${esc(ort.message)}">FAIL</span>`;
+    if (ort.status === "load_pass") {
+        const ms =
+            ort.sessionCreateMs !== undefined ? ` (${Number(ort.sessionCreateMs).toFixed(0)} ms)` : "";
+        return `<span class="badge badge-info" title="ORT InferenceSession.create() succeeded${esc(ms)} — protobuf, opset, subgraph wiring, static types &amp; shapes verified">LOAD OK</span>`;
+    }
+    const label = ort.mode === "load_only" ? "LOAD FAIL" : "FAIL";
+    return `<span class="badge badge-fail" title="${esc(ort.message)}">${label}</span>`;
 }
 
 function formatSpeedupBadge(ratio) {
@@ -1636,14 +1642,22 @@ function renderZooTab() {
     const okModels = models.filter((m) => !m.error);
     let ortChecked = 0;
     let ortPassed = 0;
+    let ortLoadChecked = 0;
+    let ortLoadPassed = 0;
     const optSpeedupsOff = [];
     const residualSet = new Set();
 
     for (const m of okModels) {
         for (const v of m.variants ?? []) {
             if (v.ort && v.ort.status !== "skipped") {
-                ortChecked++;
-                if (v.ort.status === "pass") ortPassed++;
+                const isLoadOnly = v.ort.mode === "load_only" || v.ort.status === "load_pass";
+                if (isLoadOnly) {
+                    ortLoadChecked++;
+                    if (v.ort.status === "load_pass") ortLoadPassed++;
+                } else {
+                    ortChecked++;
+                    if (v.ort.status === "pass") ortPassed++;
+                }
             }
             if (v.id === "opt_only" && v.ort?.runtimeDisabled?.speedupRatio) {
                 optSpeedupsOff.push(v.ort.runtimeDisabled.speedupRatio);
@@ -1829,6 +1843,11 @@ function renderZooTab() {
             <div class="kpi-grid" style="margin:0.8rem 0">
                 <div class="kpi-card"><div class="kpi-val">${okModels.length}/${models.length}</div><div class="kpi-lbl">Real Models Evaluated</div></div>
                 <div class="kpi-card"><div class="kpi-val">${ortPassed}/${ortChecked}</div><div class="kpi-lbl">ORT Numerical Checks Passed</div></div>
+                ${
+                    ortLoadChecked > 0
+                        ? `<div class="kpi-card"><div class="kpi-val">${ortLoadPassed}/${ortLoadChecked}</div><div class="kpi-lbl">ORT Load-Only Checks Valid</div></div>`
+                        : ""
+                }
                 <div class="kpi-card"><div class="kpi-val">${avgOptSpeedup}×</div><div class="kpi-lbl">Mean Opt-Only ORT Speedup (off)</div></div>
                 <div class="kpi-card"><div class="kpi-val">${residualSet.size}</div><div class="kpi-lbl">Unique Scalar-CGRA Residual Gaps</div></div>
             </div>

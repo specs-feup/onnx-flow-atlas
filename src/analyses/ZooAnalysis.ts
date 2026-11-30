@@ -15,6 +15,7 @@ import { BUILTIN_PROFILES } from "../types.js";
 import {
     buildDeterministicFeeds,
     verifyOnnxEquivalence,
+    verifyOnnxLoadOnly,
     type OrtVerificationResult,
 } from "../showcase/OrtVerifier.js";
 import { ensureZooModelCached } from "../zoo/ZooFetcher.js";
@@ -117,7 +118,12 @@ function formatOrtCell(ort?: OrtVerificationResult): string {
                 : "ok";
         return `PASS (\`Δ=${diff}\`)`;
     }
-    return `FAIL (${sanitizeTableText(ort.message ?? "err")})`;
+    if (ort.status === "load_pass") {
+        const ms = ort.sessionCreateMs !== undefined ? `, ${ort.sessionCreateMs.toFixed(0)}ms` : "";
+        return `LOAD OK (\`static${ms}\`)`;
+    }
+    const prefix = ort.mode === "load_only" ? "LOAD FAIL" : "FAIL";
+    return `${prefix} (${sanitizeTableText(ort.message ?? "err")})`;
 }
 
 function formatRuntimeCell(ort?: OrtVerificationResult): string {
@@ -176,7 +182,9 @@ export function renderZooLatexTable(models: readonly ZooModelWebEntry[]): string
                     ? "—"
                     : v.ort.status === "pass"
                       ? "PASS"
-                      : "FAIL";
+                      : v.ort.status === "load_pass"
+                        ? "LOAD"
+                        : "FAIL";
             const loopsCol = v.loopCount > 0 ? `${v.loopCount} (d=${v.maxLoopDepth})` : "0";
             lines.push(
                 `${modelCol} & ${escapeLatex(v.label)} & ${v.totalOps} & ${loopsCol} & ${covCol} & ${v.compileDurationMs.toFixed(1)} & ${rtOff} & ${rtAll} & ${ortStatus} \\\\`,
@@ -263,14 +271,22 @@ export function renderZooMarkdown(
     const allResidual = new Set<string>();
     let ortChecked = 0;
     let ortPassed = 0;
+    let ortLoadChecked = 0;
+    let ortLoadPassed = 0;
     for (const m of okModels) {
         for (const v of m.variants) {
             if (v.id === "scalar_cgra") {
                 for (const r of v.residualNonNativeOps) allResidual.add(r);
             }
             if (v.ort !== undefined && v.ort.status !== "skipped") {
-                ortChecked++;
-                if (v.ort.status === "pass") ortPassed++;
+                const isLoadOnly = v.ort.mode === "load_only" || v.ort.status === "load_pass";
+                if (isLoadOnly) {
+                    ortLoadChecked++;
+                    if (v.ort.status === "load_pass") ortLoadPassed++;
+                } else {
+                    ortChecked++;
+                    if (v.ort.status === "pass") ortPassed++;
+                }
             }
         }
     }
@@ -284,6 +300,11 @@ export function renderZooMarkdown(
         ``,
         `- **Models Evaluated:** **${okModels.length}/${models.length}**`,
         `- **ORT Numerical Verification:** **${ortPassed}/${ortChecked}** passed`,
+        ...(ortLoadChecked > 0
+            ? [
+                  `- **ORT Load-Only Validation (loop-lowered targets):** **${ortLoadPassed}/${ortLoadChecked}** valid`,
+              ]
+            : []),
         `- **Unique Scalar-CGRA Residual Gaps Across Zoo:** ${
             allResidual.size > 0
                 ? Array.from(allResidual)
@@ -416,9 +437,9 @@ async function evaluateZooModel(
 
                 let ortResult: OrtVerificationResult | undefined;
                 if (ctx.verifyOrt) {
+                    const afterOnnxPath = path.join(scratchDir, `${entry.id}_${vSpec.id}.onnx`);
+                    await exportGraphToOnnx(graph, afterOnnxPath);
                     if (ortAllowed.has(vSpec.id) && feeds !== undefined) {
-                        const afterOnnxPath = path.join(scratchDir, `${entry.id}_${vSpec.id}.onnx`);
-                        await exportGraphToOnnx(graph, afterOnnxPath);
                         ortResult = await verifyOnnxEquivalence(
                             fetched.localPath,
                             afterOnnxPath,
@@ -432,10 +453,7 @@ async function evaluateZooModel(
                             },
                         );
                     } else {
-                        ortResult = {
-                            status: "skipped",
-                            message: "Skipped for large loop-lowered variant in ORT WASM",
-                        };
+                        ortResult = await verifyOnnxLoadOnly(afterOnnxPath);
                     }
                 }
 
@@ -455,8 +473,12 @@ async function evaluateZooModel(
                     opCountsByType: metrics.opCountsByType,
                     ...(ortResult !== undefined ? { ort: ortResult } : {}),
                 });
+                const ortSummary =
+                    ortResult !== undefined
+                        ? `, ort=${ortResult.status}${ortResult.status === "load_pass" && ortResult.sessionCreateMs !== undefined ? `(${ortResult.sessionCreateMs.toFixed(0)}ms)` : ortResult.status === "fail" && ortResult.message !== undefined ? `(${ortResult.message.split("\n")[0]})` : ""}`
+                        : "";
                 console.log(
-                    `[Zoo]     ${entry.id} [${vSpec.id}]: ${metrics.totalOps} ops, ${metrics.loopCount} loops, ${report.passReport.totalDurationMs.toFixed(0)}ms${ortResult !== undefined ? `, ort=${ortResult.status}` : ""}`,
+                    `[Zoo]     ${entry.id} [${vSpec.id}]: ${metrics.totalOps} ops, ${metrics.loopCount} loops, ${report.passReport.totalDurationMs.toFixed(0)}ms${ortSummary}`,
                 );
             } catch (err) {
                 variants.push({

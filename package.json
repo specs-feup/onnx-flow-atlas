@@ -52,14 +52,14 @@
         "snapshot": "npm run build && node out/src/index.js",
         "snapshot:fast": "npm run build && node out/src/snapshot.js atlas --fast",
         "snapshot:all": "npm run build && node out/src/snapshot.js atlas",
-        "snapshot:pages": "npm run build && node out/src/snapshot.js atlas --fast && node out/src/snapshot.js atlas --only zoo --zooTier smoke",
+        "snapshot:pages": "npm run build && node out/src/snapshot.js atlas --fast && node out/src/snapshot.js atlas --only zoo --zooTier standard",
         "zoo": "npm run build && node out/src/snapshot.js atlas --only zoo",
         "zoo:standard": "npm run build && node out/src/snapshot.js atlas --only zoo --zooTier standard",
         "web": "npm run build && node out/src/web/serve.js atlas",
         "prepare": "husky install || true",
         "prepublishOnly": "npm run clean && npm run build && npm run typecheck && npm run lint:check && npm run test:unit"
     },
-    "author": "SPECS-FEUP",
+    "author": "José Pedro Ferreira",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/specs-feup/onnx-flow-atlas.git"
@@ -67,7 +67,7 @@
     "homepage": "https://specs-feup.github.io/onnx-flow-atlas/",
     "license": "Apache-2.0",
     "dependencies": {
-        "@specs-feup/onnx-flow": "^1.1.1",
+        "@specs-feup/onnx-flow": "^1.1.3",
         "dompurify": "^3.5.0",
         "node-graphviz": "^0.1.1",
         "onnxruntime-web": "^1.31.1",

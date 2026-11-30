@@ -18,9 +18,11 @@ export interface OrtRuntimeModeMetrics {
 }
 
 export interface OrtVerificationResult {
-    readonly status: "pass" | "fail" | "skipped";
+    readonly status: "pass" | "load_pass" | "fail" | "skipped";
+    readonly mode?: "equivalence" | "load_only";
     readonly maxDiff?: number;
     readonly maxRelDiff?: number;
+    readonly sessionCreateMs?: number;
     readonly message?: string;
     /** Primary runtime benchmark with ORT graph optimization disabled (isolates onnx-flow). */
     readonly runtimeDisabled?: OrtRuntimeModeMetrics;
@@ -388,7 +390,7 @@ export async function verifyOnnxEquivalence(
 
             const cmp = compareOutputs(beforeRun.outputNames, beforeRun.output, afterRun.output);
             if (!cmp.ok) {
-                return { status: "fail", message: cmp.message };
+                return { status: "fail", mode: "equivalence", message: cmp.message };
             }
             if (cmp.maxDiff > maxDiff) maxDiff = cmp.maxDiff;
             if (cmp.maxRelDiff > maxRelDiff) maxRelDiff = cmp.maxRelDiff;
@@ -414,6 +416,7 @@ export async function verifyOnnxEquivalence(
         if (maxDiff > tol) {
             return {
                 status: "fail",
+                mode: "equivalence",
                 maxDiff,
                 maxRelDiff,
                 ...(runtimeDisabled !== undefined ? { runtimeDisabled } : {}),
@@ -424,6 +427,7 @@ export async function verifyOnnxEquivalence(
 
         return {
             status: "pass",
+            mode: "equivalence",
             maxDiff,
             maxRelDiff,
             ...(runtimeDisabled !== undefined ? { runtimeDisabled } : {}),
@@ -432,6 +436,49 @@ export async function verifyOnnxEquivalence(
     } catch (err) {
         return {
             status: "fail",
+            mode: "equivalence",
+            message: err instanceof Error ? err.message : String(err),
+        };
+    }
+}
+
+/**
+ * Validates that `onnxPath` loads cleanly in ONNX Runtime (`InferenceSession.create`)
+ * without executing inference. This runs ORT's protobuf deserialization, opset check,
+ * subgraph capture & wiring verification, static type/shape inference, and kernel
+ * lookup — catching structural IR and export errors on large loop-lowered models in
+ * seconds without running thousands of scalar loop iterations in WASM.
+ */
+export async function verifyOnnxLoadOnly(
+    onnxPath: string,
+    graphOptLevel: OrtGraphOptLevel = "disabled",
+): Promise<OrtVerificationResult> {
+    const sessionOpts: ort.InferenceSession.SessionOptions = {
+        executionProviders: ["wasm"],
+        graphOptimizationLevel: graphOptLevel,
+        intraOpNumThreads: 1,
+        interOpNumThreads: 1,
+        enableCpuMemArena: true,
+        enableMemPattern: true,
+    };
+
+    try {
+        const tCreate = performance.now();
+        const sess = await ort.InferenceSession.create(onnxPath, sessionOpts);
+        const sessionCreateMs = performance.now() - tCreate;
+        try {
+            return {
+                status: "load_pass",
+                mode: "load_only",
+                sessionCreateMs: Number(sessionCreateMs.toFixed(2)),
+            };
+        } finally {
+            await sess.release();
+        }
+    } catch (err) {
+        return {
+            status: "fail",
+            mode: "load_only",
             message: err instanceof Error ? err.message : String(err),
         };
     }

@@ -12,7 +12,11 @@ import {
     initializeSchemaRegistry,
 } from "@specs-feup/onnx-flow";
 import { SHOWCASE_WORKLOADS } from "../../src/showcase/Workloads.js";
-import { buildDeterministicFeeds, verifyOnnxEquivalence } from "../../src/showcase/OrtVerifier.js";
+import {
+    buildDeterministicFeeds,
+    verifyOnnxEquivalence,
+    verifyOnnxLoadOnly,
+} from "../../src/showcase/OrtVerifier.js";
 import { loadZooManifest, selectZooModels, type ZooManifest } from "../../src/zoo/ZooManifest.js";
 import { computeFileSha256, ensureZooModelCached } from "../../src/zoo/ZooFetcher.js";
 import {
@@ -344,6 +348,24 @@ describe("ONNX Model Zoo manifest, verified fetcher, ZooAnalysis & dual-mode ORT
                         ort: { status: "fail" as const, message: "line1\nline2 | pipe" },
                     },
                     {
+                        id: "vector_dsp",
+                        label: "Vector-DSP",
+                        targetProfile: "vector-dsp",
+                        totalOps: 8,
+                        uniqueOpTypes: 3,
+                        loopCount: 1,
+                        maxLoopDepth: 1,
+                        compileDurationMs: 4.0,
+                        nativeCoveragePct: 100.0,
+                        residualNonNativeOps: [],
+                        opCountsByType: { Add: 8 },
+                        ort: {
+                            status: "load_pass" as const,
+                            mode: "load_only" as const,
+                            sessionCreateMs: 12.4,
+                        },
+                    },
+                    {
                         id: "scalar_cgra",
                         label: "CGRA",
                         targetProfile: "scalar-cgra",
@@ -375,9 +397,13 @@ describe("ONNX Model Zoo manifest, verified fetcher, ZooAnalysis & dual-mode ORT
         const edgeTex = renderZooLatexTable(mixedModels);
         expect(edgeTex).toContain("Simulated download error");
         expect(edgeTex).toContain("FAIL");
+        expect(edgeTex).toContain("LOAD");
         expect(renderZooCsv(mixedModels)).toContain('"Audio, Speech"');
+        expect(renderZooCsv(mixedModels)).toContain("load_pass");
         const edgeMd = renderZooMarkdown(mixedModels, "smoke", edgeTex);
         expect(edgeMd).toContain("line1 line2 / pipe");
+        expect(edgeMd).toContain("LOAD OK");
+        expect(edgeMd).toContain("ORT Load-Only Validation");
         expect(edgeMd).toContain("`Conv`, `Dropout`");
         expect(edgeMd).toContain("variant boom");
     });
@@ -447,5 +473,16 @@ describe("ONNX Model Zoo manifest, verified fetcher, ZooAnalysis & dual-mode ORT
         });
         expect(tolFail.status).toBe("fail");
         expect(tolFail.message).toContain("maxDiff");
+
+        // Exercise verifyOnnxLoadOnly success and failure paths
+        const loadOk = await verifyOnnxLoadOnly(fixturePath);
+        expect(loadOk.status).toBe("load_pass");
+        expect(loadOk.mode).toBe("load_only");
+        expect(loadOk.sessionCreateMs).toBeGreaterThanOrEqual(0);
+
+        const loadBad = await verifyOnnxLoadOnly(path.join(tmpRoot, "does-not-exist.onnx"));
+        expect(loadBad.status).toBe("fail");
+        expect(loadBad.mode).toBe("load_only");
+        expect(loadBad.message).toBeDefined();
     });
 });
