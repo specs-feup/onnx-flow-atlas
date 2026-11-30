@@ -43,7 +43,7 @@ export interface OrtVerifyOptions {
 
 export interface InputFeedOverride {
     readonly dims?: readonly number[];
-    readonly fill?: "float-unit" | "token-ids" | "zeros" | "ones" | "scalar-int64";
+    readonly fill?: "float-unit" | "token-ids" | "zeros" | "ones" | "scalar-int64" | "constant";
     readonly value?: number;
 }
 
@@ -107,6 +107,8 @@ function makeFeedTensor(
                 arr.fill(0);
             } else if (fill === "ones") {
                 arr.fill(1);
+            } else if (fill === "constant") {
+                arr.fill(override?.value ?? 0);
             } else if (fill === "float-unit") {
                 for (let i = 0; i < len; i++) {
                     arr[i] = Number((rng() * 0.5).toFixed(4));
