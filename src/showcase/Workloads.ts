@@ -264,4 +264,148 @@ export const SHOWCASE_WORKLOADS = {
             return g;
         },
     },
+
+    mobileNetPointwiseBlock: {
+        id: "mobilenet_pointwise_residual",
+        shortName: "Pointwise Residual",
+        role: "spotlight",
+        title: "Pointwise Residual Block (`1×1 Conv → Relu → 1×1 Conv + Skip`, Dynamic `NCHW`)",
+        description:
+            "Feature Spotlight demonstrating the full `hw-lowering-foundations` stack: static shape specialization (`SpecializeShapesPass`), `NCHW → NHWC` layout legalization (`LayoutLegalizationPass`), `[4, 4, 4]` matrix-tile micro-kernels (`MatrixTileLoweringPass`), `[V=4]` SIMD vector loops (`VectorLoopLoweringPass`), and `LoopSemanticMeta` annotations.",
+        build: (): OnnxGraph.Class => {
+            const g = OnnxGraph.create();
+            const b = new GraphBuilder(g, "mb");
+            const x = b.createTensor("X", DataType.FLOAT, ["batch", 8, -1, -1], "input");
+            const w1 = b.createConstant(
+                "W1",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [8, 8, 1, 1],
+                    Array.from({ length: 64 }, (_, i) => ((i % 7) - 3) * 0.12),
+                ),
+            );
+            const b1 = b.createConstant(
+                "B1",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [8],
+                    Array.from({ length: 8 }, (_, i) => (i - 3) * 0.05),
+                ),
+            );
+            const w2 = b.createConstant(
+                "W2",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [8, 8, 1, 1],
+                    Array.from({ length: 64 }, (_, i) => ((i % 5) - 2) * 0.14),
+                ),
+            );
+            const [c1] = b.createOp("Conv", [x, w1, b1], { kernel_shape: [1, 1] }, [
+                { type: DataType.FLOAT, shape: ["batch", 8, -1, -1] },
+            ]);
+            const [r1] = b.createOp("Relu", [c1], {}, [
+                { type: DataType.FLOAT, shape: ["batch", 8, -1, -1] },
+            ]);
+            const [c2] = b.createOp("Conv", [r1, w2], { kernel_shape: [1, 1] }, [
+                { type: DataType.FLOAT, shape: ["batch", 8, -1, -1] },
+            ]);
+            const [res] = b.createOp("Add", [c2, x], {}, [
+                { type: DataType.FLOAT, shape: ["batch", 8, -1, -1] },
+            ]);
+            if (res.is(TensorNode)) res.as(TensorNode).setType("output");
+            return g;
+        },
+    },
+
+    elementwiseFusionChain: {
+        id: "elementwise_fusion_chain",
+        shortName: "Fusion Pipeline",
+        role: "spotlight",
+        title: "Deep Elementwise Pipeline (`Add → Mul → Relu → Add → Neg → Sigmoid`, `[2, 8]`)",
+        description:
+            "Feature Spotlight highlighting horizontal and vertical loop fusion across a 6-op activation/skip pipeline — collapsing 6+ unfused loops into a single scalar or `[V=4]` SIMD vector `Loop` with zero intermediate materialization.",
+        build: (): OnnxGraph.Class => {
+            const g = OnnxGraph.create();
+            const b = new GraphBuilder(g, "fus");
+            const x = b.createTensor("X", DataType.FLOAT, [2, 8], "input");
+            const skip = b.createTensor("Skip", DataType.FLOAT, [2, 8], "input");
+            const bias = b.createConstant(
+                "Bias",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [8],
+                    [0.1, -0.2, 0.3, -0.1, 0.2, -0.3, 0.15, -0.05],
+                ),
+            );
+            const scale = b.createConstant(
+                "Scale",
+                makeTensorProto(DataType.FLOAT, [8], [1.2, 0.8, 1.1, 0.9, 1.3, 0.7, 1.0, 1.15]),
+            );
+            const [a1] = b.createOp("Add", [x, bias], {}, [
+                { type: DataType.FLOAT, shape: [2, 8] },
+            ]);
+            const [m1] = b.createOp("Mul", [a1, scale], {}, [
+                { type: DataType.FLOAT, shape: [2, 8] },
+            ]);
+            const [r1] = b.createOp("Relu", [m1], {}, [{ type: DataType.FLOAT, shape: [2, 8] }]);
+            const [a2] = b.createOp("Add", [r1, skip], {}, [
+                { type: DataType.FLOAT, shape: [2, 8] },
+            ]);
+            const [n1] = b.createOp("Neg", [a2], {}, [{ type: DataType.FLOAT, shape: [2, 8] }]);
+            const [y] = b.createOp("Sigmoid", [n1], {}, [{ type: DataType.FLOAT, shape: [2, 8] }]);
+            if (y.is(TensorNode)) y.as(TensorNode).setType("output");
+            return g;
+        },
+    },
+
+    nhwcSpatialBlock: {
+        id: "nhwc_spatial_concat_gap",
+        shortName: "NHWC Spatial Block",
+        role: "spotlight",
+        title: "Spatial Layout Block (`1×1 Conv → Relu → Concat → 1×1 Conv → GlobalAveragePool`)",
+        description:
+            "Feature Spotlight isolating `SpecializeShapesPass` and `LayoutLegalizationPass` (`NHWC`): rewrites `1×1 Conv` to `NHWC MatMul`, remaps `Concat(axis=1 → 3)`, sinks layout through `Relu` and `GlobalAveragePool → ReduceMean(axes=[1,2])`, and cancels all internal inverse transposes.",
+        build: (): OnnxGraph.Class => {
+            const g = OnnxGraph.create();
+            const b = new GraphBuilder(g, "sp");
+            const x = b.createTensor("X", DataType.FLOAT, ["batch", 4, -1, -1], "input");
+            const w1 = b.createConstant(
+                "W1",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [4, 4, 1, 1],
+                    Array.from({ length: 16 }, (_, i) => ((i % 7) - 3) * 0.15),
+                ),
+            );
+            const b1 = b.createConstant(
+                "B1",
+                makeTensorProto(DataType.FLOAT, [4], [0.1, -0.1, 0.05, 0]),
+            );
+            const w2 = b.createConstant(
+                "W2",
+                makeTensorProto(
+                    DataType.FLOAT,
+                    [4, 8, 1, 1],
+                    Array.from({ length: 32 }, (_, i) => ((i % 5) - 2) * 0.12),
+                ),
+            );
+            const [c1] = b.createOp("Conv", [x, w1, b1], { kernel_shape: [1, 1] }, [
+                { type: DataType.FLOAT, shape: ["batch", 4, -1, -1] },
+            ]);
+            const [r1] = b.createOp("Relu", [c1], {}, [
+                { type: DataType.FLOAT, shape: ["batch", 4, -1, -1] },
+            ]);
+            const [cat] = b.createOp("Concat", [r1, c1], { axis: 1 }, [
+                { type: DataType.FLOAT, shape: ["batch", 8, -1, -1] },
+            ]);
+            const [c2] = b.createOp("Conv", [cat, w2], { kernel_shape: [1, 1] }, [
+                { type: DataType.FLOAT, shape: ["batch", 4, -1, -1] },
+            ]);
+            const [gap] = b.createOp("GlobalAveragePool", [c2], {}, [
+                { type: DataType.FLOAT, shape: ["batch", 4, 1, 1] },
+            ]);
+            if (gap.is(TensorNode)) gap.as(TensorNode).setType("output");
+            return g;
+        },
+    },
 } as const satisfies Record<string, ShowcaseWorkload>;

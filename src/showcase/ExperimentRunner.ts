@@ -7,6 +7,7 @@ import {
     HistoryManager,
     collectGraphMetrics,
     exportGraphToOnnx,
+    getLoopSemanticMeta,
     resolveTargetProfile,
     initializeSchemaRegistry,
     type OnnxGraph,
@@ -19,8 +20,18 @@ import {
 import {
     buildDeterministicFeeds,
     verifyOnnxEquivalence,
+    type FeedBuildOptions,
     type OrtVerificationResult,
 } from "./OrtVerifier.js";
+
+export interface LoopGranularitySummary {
+    readonly tile: number;
+    readonly vector: number;
+    readonly scalar: number;
+    readonly aguPointers: number;
+    readonly nhwcOps: number;
+    readonly tileKernels: number;
+}
 
 export interface ExperimentVariant {
     readonly id: string;
@@ -52,11 +63,14 @@ export interface ExperimentSpec {
     readonly maxSvgOps?: number;
     /** Numerical tolerance for ORT verification (default: `1e-2` to accommodate polynomial approximations). */
     readonly ortTol?: number;
+    /** Optional deterministic feed dimension/value overrides (e.g., to match `specializeShapes`). */
+    readonly feedOptions?: FeedBuildOptions;
 }
 
 export interface ExperimentVariantResult {
     readonly variant: ExperimentVariant;
     readonly metrics: GraphMetrics;
+    readonly loopSummary?: LoopGranularitySummary;
     readonly compileDurationMs: number;
     readonly passes: readonly PassExecutionEntry[];
     readonly historySteps: number;
@@ -97,6 +111,34 @@ async function writeGraphSvg(graph: OnnxGraph.Class, svgPath: string): Promise<v
     const svg = await graphviz.layout(dot, "svg", "dot");
     fs.mkdirSync(path.dirname(svgPath), { recursive: true });
     fs.writeFileSync(svgPath, svg, "utf8");
+}
+
+function collectLoopGranularitySummary(graph: OnnxGraph.Class): LoopGranularitySummary {
+    let tile = 0;
+    let vector = 0;
+    let scalar = 0;
+    let aguPointers = 0;
+    let nhwcOps = 0;
+    let tileKernels = 0;
+
+    const visit = (g: OnnxGraph.Class): void => {
+        for (const op of g.getOperationNodes().toArray()) {
+            if (op.type === "Loop") {
+                const meta = getLoopSemanticMeta(op);
+                if (meta !== undefined) {
+                    if (meta.granularity === "tile") tile++;
+                    else if (meta.granularity === "vector") vector++;
+                    else scalar++;
+                    aguPointers += meta.aguPointers.length;
+                }
+            }
+            if (op.getMetadata("dataLayout") === "NHWC") nhwcOps++;
+            if (op.type === "MatMul" && op.getMetadata("tiledMatrixKernel") === true) tileKernels++;
+            for (const r of op.regions) visit(r);
+        }
+    };
+    visit(graph);
+    return { tile, vector, scalar, aguPointers, nhwcOps, tileKernels };
 }
 
 function findNonNativeLeaks(metrics: GraphMetrics, profile?: TargetProfile): string[] {
@@ -140,7 +182,9 @@ export async function runExperiment(
         }
     }
 
-    const feeds = config.verifyOrt ? buildDeterministicFeeds(baselineGraph, spec.id) : undefined;
+    const feeds = config.verifyOrt
+        ? buildDeterministicFeeds(baselineGraph, spec.id, spec.feedOptions)
+        : undefined;
 
     const variantResults: ExperimentVariantResult[] = [];
 
@@ -172,6 +216,7 @@ export async function runExperiment(
             }
 
             const metrics = collectGraphMetrics(graph);
+            const loopSummary = collectLoopGranularitySummary(graph);
             const nonNativeLeaks = findNonNativeLeaks(metrics, resolvedProfile);
 
             let svgRelPath: string | undefined;
@@ -220,6 +265,7 @@ export async function runExperiment(
             variantResults.push({
                 variant,
                 metrics,
+                loopSummary,
                 compileDurationMs,
                 passes,
                 historySteps,
@@ -294,6 +340,23 @@ function formatOpSummary(opCounts: Readonly<Record<string, number>>): string {
     return top.join(", ");
 }
 
+function formatLoopGranularity(summary?: LoopGranularitySummary): string {
+    if (summary === undefined) return "";
+    const parts: string[] = [];
+    if (summary.tile > 0) {
+        parts.push(
+            summary.tileKernels > 0
+                ? `${summary.tile} tile (${summary.tileKernels}mm)`
+                : `${summary.tile} tile`,
+        );
+    }
+    if (summary.vector > 0) parts.push(`${summary.vector} vec`);
+    if (summary.scalar > 0) parts.push(`${summary.scalar} sc`);
+    if (summary.aguPointers > 0) parts.push(`${summary.aguPointers} AGU`);
+    if (summary.nhwcOps > 0) parts.push(`${summary.nhwcOps} NHWC`);
+    return parts.length > 0 ? ` · ${parts.join(", ")}` : "";
+}
+
 /**
  * Renders a completed `ExperimentResult` as an approachable GitHub-Flavored Markdown section
  * with comparison table, side-by-side before/after IR SVGs, Netron `.onnx` links, and
@@ -323,10 +386,13 @@ export function renderExperimentMarkdown(result: ExperimentResult): string[] {
         const deltaPct = Math.round(((r.metrics.totalOps - baseOps) / baseOps) * 100);
         const sign = deltaPct > 0 ? "+" : "";
         const opsCell = `**${r.metrics.totalOps}** (${sign}${deltaPct}%)`;
+        const metaSuffix = formatLoopGranularity(r.loopSummary);
         const loopsCell =
             r.metrics.loopCount > 0
-                ? `**${r.metrics.loopCount}** (d=${r.metrics.maxLoopDepth})`
-                : "0";
+                ? `**${r.metrics.loopCount}** (d=${r.metrics.maxLoopDepth})${metaSuffix}`
+                : r.loopSummary !== undefined && r.loopSummary.nhwcOps > 0
+                  ? `0 (${r.loopSummary.nhwcOps} NHWC)`
+                  : "0";
         const timeCell = `${r.compileDurationMs.toFixed(1)} ms`;
         const leaksCell =
             r.nonNativeLeaks.length > 0

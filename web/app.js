@@ -550,11 +550,36 @@ function renderExperimentCard(exp) {
             const svgBtn = v.svgPath
                 ? `<button class="btn-sm" data-open-svg="${esc(v.svgPath)}" data-svg-title="${esc(v.label)}">🔍 SVG</button>`
                 : "";
+            const ls = v.loopSummary;
+            const metaPills = [];
+            if (ls) {
+                if (ls.tile > 0) {
+                    metaPills.push(
+                        `<span class="badge badge-purple" title="Blocked matrix-tile loops">${ls.tile} tile${ls.tileKernels > 0 ? ` (${ls.tileKernels}mm)` : ""}</span>`,
+                    );
+                }
+                if (ls.vector > 0) {
+                    metaPills.push(
+                        `<span class="badge badge-info" title="SIMD [V] vector loops">${ls.vector} vec</span>`,
+                    );
+                }
+                if (ls.aguPointers > 0) {
+                    metaPills.push(
+                        `<span class="badge badge-muted" title="LoopSemanticMeta AGU pointers">${ls.aguPointers} AGU</span>`,
+                    );
+                }
+                if (ls.nhwcOps > 0) {
+                    metaPills.push(
+                        `<span class="badge badge-pass" title="Ops legalized to NHWC layout">${ls.nhwcOps} NHWC</span>`,
+                    );
+                }
+            }
+            const metaHtml = metaPills.length > 0 ? `<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px">${metaPills.join("")}</div>` : "";
             return `
                 <tr>
                     <td><strong>${esc(v.label)}</strong></td>
                     <td><strong>${v.metrics.totalOps}</strong> <span class="badge ${pctCls}">${sign}${deltaPct}%</span></td>
-                    <td>${v.metrics.loopCount > 0 ? `<strong>${v.metrics.loopCount}</strong> (d=${v.metrics.maxLoopDepth})` : "0"}</td>
+                    <td>${v.metrics.loopCount > 0 ? `<strong>${v.metrics.loopCount}</strong> (d=${v.metrics.maxLoopDepth})` : "0"}${metaHtml}</td>
                     <td><code>${v.compileDurationMs.toFixed(1)} ms</code></td>
                     <td>${leaksHtml}</td>
                     <td>${formatOrtBadge(v.ort)}</td>

@@ -113,6 +113,7 @@ export interface WebExperimentEntry {
         readonly id: string;
         readonly label: string;
         readonly metrics: ExperimentResult["variants"][number]["metrics"];
+        readonly loopSummary?: ExperimentResult["variants"][number]["loopSummary"];
         readonly compileDurationMs: number;
         readonly passes: ExperimentResult["variants"][number]["passes"];
         readonly historySteps: number;
@@ -166,6 +167,7 @@ function serializeExperiment(res: ExperimentResult): WebExperimentEntry {
                 id: v.variant.id,
                 label: v.variant.label,
                 metrics: v.metrics,
+                ...(v.loopSummary !== undefined ? { loopSummary: v.loopSummary } : {}),
                 compileDurationMs: v.compileDurationMs,
                 passes: v.passes,
                 historySteps: v.historySteps,

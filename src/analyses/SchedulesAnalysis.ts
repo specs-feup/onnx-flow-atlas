@@ -174,6 +174,54 @@ export const SchedulesAnalysis: AnalysisModule = {
                     },
                 ],
             },
+            // --- Extra Example: Deep Scalar & Vector Loop Fusion ---
+            {
+                id: "sched_fusion_pipeline",
+                workloadId: SHOWCASE_WORKLOADS.elementwiseFusionChain.id,
+                workloadName: SHOWCASE_WORKLOADS.elementwiseFusionChain.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] Scalar & Vector Loop Fusion (${SHOWCASE_WORKLOADS.elementwiseFusionChain.shortName})`,
+                summary:
+                    "Highlights vertical loop fusion across a 6-op activation/skip chain (`Add → Mul → Relu → Add → Neg → Sigmoid`): compares unfused scalar loops (`fuse: false`) vs single fused scalar loop (`fuse: true`, with and without `useScanOutputs`) vs unfused and fused `[V=4]` SIMD vector loops (`vectorWidth: 4`).",
+                buildGraph: SHOWCASE_WORKLOADS.elementwiseFusionChain.build,
+                renderIrSvg: true,
+                maxSvgOps: 90,
+                ortTol: 1e-4,
+                variants: [
+                    {
+                        id: "scalar_unfused",
+                        label: "vector-dsp · fuse: false (Unfused Scalar Loops)",
+                        options: { targetProfile: "vector-dsp", fuse: false },
+                    },
+                    {
+                        id: "scalar_fused",
+                        label: "vector-dsp · fuse: true (1 Fused Scalar Loop)",
+                        options: { targetProfile: "vector-dsp", fuse: true },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "scalar_fused_scan",
+                        label: "vector-dsp · fuse: true + useScanOutputs: true",
+                        options: {
+                            targetProfile: "vector-dsp",
+                            fuse: true,
+                            useScanOutputs: true,
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "vec4_unfused",
+                        label: "vector-dsp · vectorWidth: 4, fuse: false",
+                        options: { targetProfile: "vector-dsp", vectorWidth: 4, fuse: false },
+                    },
+                    {
+                        id: "vec4_fused",
+                        label: "vector-dsp · vectorWidth: 4, fuse: true (1 Fused [V=4] Loop)",
+                        options: { targetProfile: "vector-dsp", vectorWidth: 4, fuse: true },
+                        renderSvg: true,
+                    },
+                ],
+            },
         ];
 
         const mdLines: string[] = [

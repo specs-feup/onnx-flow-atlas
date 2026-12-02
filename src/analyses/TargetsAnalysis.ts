@@ -51,6 +51,60 @@ const INT8_NPU_PROFILE: TargetProfile = {
     },
 };
 
+/**
+ * Custom tensor-tile NPU profile with native `[4, 4, 4]` matrix micro-kernels,
+ * `[V=4]` SIMD vector ops, `NHWC` channel-last layout, and DMA packing (`Pad`/`Slice`/`Transpose`).
+ */
+const MATRIX_NPU_PROFILE: TargetProfile = {
+    name: "matrix-npu",
+    description:
+        "NHWC tensor-tile NPU with native [4,4,4] MatMul micro-kernels, [V=4] vector ALU, and DMA packing",
+    preferredLayout: "NHWC",
+    matrixTile: [4, 4, 4],
+    vectorWidth: 4,
+    nativePrimitives: new Set([
+        "MatMul",
+        "Add",
+        "Sub",
+        "Mul",
+        "Div",
+        "Max",
+        "Min",
+        "Abs",
+        "Neg",
+        "And",
+        "Or",
+        "Xor",
+        "Not",
+        "Where",
+        "Equal",
+        "Greater",
+        "Less",
+        "Cast",
+        "Loop",
+        "If",
+        "Gather",
+        "ScatterElements",
+        "Reshape",
+        "Squeeze",
+        "Unsqueeze",
+        "Transpose",
+        "Pad",
+        "Slice",
+        "Identity",
+        "Constant",
+        "ConstantOfShape",
+        "Shape",
+        "Size",
+    ]),
+    nativeTensorOps: new Set(["Transpose", "Pad", "Slice"]),
+    defaultOptions: {
+        recurse: true,
+        fuse: true,
+        coalesce: true,
+    },
+};
+
 export const TargetsAnalysis: AnalysisModule = {
     id: "targets",
     title: "Target Profiles & Recipe Policies",
@@ -237,6 +291,60 @@ export const TargetsAnalysis: AnalysisModule = {
                             targetProfile: "vector-dsp",
                             schedule: Schedule.preset("sfu-loops"),
                         },
+                    },
+                ],
+            },
+            {
+                id: "targets_hw_lowering",
+                workloadId: SHOWCASE_WORKLOADS.mobileNetPointwiseBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.mobileNetPointwiseBlock.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] HW-Granularity Lowering (${SHOWCASE_WORKLOADS.mobileNetPointwiseBlock.shortName})`,
+                summary:
+                    "End-to-end showcase of the `hw-lowering-foundations` stack on a dynamic `NCHW` 1×1 pointwise residual block: compares dynamic `scalar-cgra` vs `SpecializeShapesPass` (static trips + AGU pointers), `LayoutLegalizationPass` (`NCHW → NHWC` + transpose cancellation), and full `NHWC + matrixTile:[4,4,4] + vectorWidth:4` (intact `[4,4]` matrix micro-kernels + `[V=4]` SIMD vector loops, all tagged with `LoopSemanticMeta` and ORT-verified).",
+                buildGraph: SHOWCASE_WORKLOADS.mobileNetPointwiseBlock.build,
+                renderIrSvg: true,
+                maxSvgOps: 140,
+                ortTol: 1e-4,
+                feedOptions: {
+                    inputOverrides: {
+                        mb_X: { dims: [1, 8, 3, 3] },
+                    },
+                },
+                variants: [
+                    {
+                        id: "scalar_dynamic",
+                        label: "scalar-cgra (Dynamic Shapes)",
+                        options: { targetProfile: "scalar-cgra" },
+                    },
+                    {
+                        id: "scalar_specialized",
+                        label: "scalar-cgra + SpecializeShapes ([1,8,3,3])",
+                        options: {
+                            targetProfile: "scalar-cgra",
+                            specializeShapes: { inputShapes: { mb_X: [1, 8, 3, 3] } },
+                        },
+                    },
+                    {
+                        id: "nhwc_graph",
+                        label: 'SpecializeShapes + preferredLayout: "NHWC" (Graph-level)',
+                        options: {
+                            canonicalize: false,
+                            loopLowering: false,
+                            optimize: true,
+                            specializeShapes: { inputShapes: { mb_X: [1, 8, 3, 3] } },
+                            preferredLayout: "NHWC",
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "nhwc_tile_vec",
+                        label: "Custom matrix-npu (NHWC + [4,4,4] Tile + [V=4] Vector)",
+                        options: {
+                            targetProfile: MATRIX_NPU_PROFILE,
+                            specializeShapes: { inputShapes: { mb_X: [1, 8, 3, 3] } },
+                        },
+                        renderSvg: true,
                     },
                 ],
             },

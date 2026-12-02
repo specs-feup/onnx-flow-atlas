@@ -266,6 +266,54 @@ export const OptimizationsAnalysis: AnalysisModule = {
                     },
                 ],
             },
+            {
+                id: "opt_shape_and_layout",
+                workloadId: SHOWCASE_WORKLOADS.nhwcSpatialBlock.id,
+                workloadName: SHOWCASE_WORKLOADS.nhwcSpatialBlock.shortName,
+                workloadRole: "spotlight",
+                title: `[Extra Example] Shape Specialization & NHWC Layout Legalization (${SHOWCASE_WORKLOADS.nhwcSpatialBlock.shortName})`,
+                summary:
+                    "Isolates `SpecializeShapesPass` (resolving symbolic/dynamic dims) and `LayoutLegalizationPass` (`NHWC`): rewrites `1×1 Conv` to `NHWC MatMul`, remaps `Concat(axis=1 → 3)`, lowers `GlobalAveragePool → NHWC ReduceMean(axes=[1,2])`, and cancels all internal inverse layout transposes.",
+                buildGraph: SHOWCASE_WORKLOADS.nhwcSpatialBlock.build,
+                renderIrSvg: true,
+                maxSvgOps: 60,
+                ortTol: 1e-4,
+                feedOptions: {
+                    inputOverrides: {
+                        sp_X: { dims: [1, 4, 3, 3] },
+                    },
+                },
+                variants: [
+                    {
+                        id: "dynamic_baseline",
+                        label: "Dynamic NCHW Baseline (No Specialization)",
+                        options: { canonicalize: false, loopLowering: false, optimize: true },
+                    },
+                    {
+                        id: "specialized_nchw",
+                        label: "+ SpecializeShapes ([1,4,3,3] Static NCHW)",
+                        options: {
+                            canonicalize: false,
+                            loopLowering: false,
+                            optimize: true,
+                            specializeShapes: { inputShapes: { sp_X: [1, 4, 3, 3] } },
+                        },
+                        renderSvg: true,
+                    },
+                    {
+                        id: "specialized_nhwc",
+                        label: '+ SpecializeShapes + preferredLayout: "NHWC"',
+                        options: {
+                            canonicalize: false,
+                            loopLowering: false,
+                            optimize: true,
+                            specializeShapes: { inputShapes: { sp_X: [1, 4, 3, 3] } },
+                            preferredLayout: "NHWC",
+                        },
+                        renderSvg: true,
+                    },
+                ],
+            },
         ];
 
         const mdLines: string[] = [
